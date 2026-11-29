@@ -8688,7 +8688,7 @@
 				)
 			)
 		)
-		(property "Value" "1N4148"
+		(property "Value" "BAT43"
 			(at 3.81 2.12 0)
 			(layer "F.Fab")
 			(uuid "c19fa90f-911b-492b-961e-2ab907317ae0")
@@ -9962,7 +9962,7 @@
 				)
 			)
 		)
-		(property "Value" "10k"
+		(property "Value" "4.7k"
 			(at 5.08 2.37 0)
 			(layer "F.Fab")
 			(uuid "de5b43ef-e388-4c26-b430-e2385f528c9b")

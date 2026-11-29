@@ -35,7 +35,7 @@ Parts with no reasonable THT option: none. R, C (ceramic + electrolytic), 1N4007
   - `C1` (`100u/63V`): `Capacitor_THT:CP_Radial_D10.0mm_P5.00mm`.
   - `C2` (`470u/16V`): `Capacitor_THT:CP_Radial_D8.0mm_P3.50mm`.
   - `C3, C4, C6–C9` (`100n`, `1u`): `Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm`.
-  - `D1` (`1N4148`): `Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal`.
+  - `D1` (`BAT43` / `BAT85` DO-35 Schottky): `Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal`.
   - `D2` (`1N4007`): `Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal`.
   - `R1–R6, R9–R19` (1/4 W axial): `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal`.
 - **PCBWay 2-layer rules & netclasses (`.kicad_pro`):**
@@ -87,18 +87,18 @@ Bioenno BLF-3650AS, sponsored by Bioenno Power. Replaces the 10S Li-ion (42 V). 
 |---|---|---|
 | J1, J2 | Connector:Conn_01x20_Socket | ESP32_L, ESP32_R |
 | J3 | Connector_Generic:Conn_01x02 | BATT_IN (after main fuse + switch) |
-| J4 | Connector_Generic:Conn_01x04 | BUCK_60V_5V (LM2596HV / XL7015 class, >= 60 V in) |
+| J4 | Connector_Generic:Conn_01x04 | BUCK_60V_5V (XL7015 80 V module; skip fake-prone LM2596HV) |
 | J5 | Connector_Generic:Conn_01x04 | HB_MASTER (JST-XH 4) |
 | J6 | Connector_Generic:Conn_01x04 | HB_SLAVE (JST-XH 4) |
 | D2 | Diode:1N4007 | 1N4007 (reverse polarity) |
-| D1 | Diode:1N4148 | 1N4148 |
+| D1 | Diode:1N4148 | BAT43 (DO-35 Schottky, or BAT85; replaces 1N4148 for V_IL margin) |
 | C1 | Device:C_Polarized | 100u/63V |
 | C2 | Device:C_Polarized | 470u/16V |
 | C3 | Device:C | 100n |
 | R1 | Device:R | 100k |
 | R2 | Device:R | **5.6k** (not 7.5k: 3.05 V at full charge is in the ESP32 ADC's non-linear zone) |
 | R3 | Device:R | 1k |
-| R4 | Device:R | 10k |
+| R4 | Device:R | 4.7k |
 | JP1 | Jumper:Jumper_2_Open | 5V_EN (always pull before plugging in USB: the Freenove board has no VBUS diode) |
 | — | power:GND, +BATT, +5V, +3V3; PWR_FLAG on each | |
 
@@ -121,7 +121,7 @@ Hoverboard bus (19200 8N1, master id 0, slave id 1)
 - GPIO27 -> BUS_TX -> R3 (1k) -> HB_PA3 -> J5.3 and J6.3 (both boards' PA3 = MCU pin 13, bottom edge, 1st from left).
 - GPIO26 = BUS_RX -> J5.2 (master PA2 = MCU pin 12, left edge, 12th from top) directly.
 - BUS_RX -> D1.2 (A); D1.1 (K, band) -> S_PA2 -> J6.2 (slave PA2). Band toward the slave.
-- R4 (10k) BUS_RX -> +3V3 (side branch, never in series).
+- R4 (4.7k) BUS_RX -> +3V3 (side branch, never in series).
 - J5.1, J6.1 = GND.
 - J5.4 <-> J6.4 = net **HB_5V** (master's 5 V feeds the slave's logic; the slave has no power switch). This replaces the 5 V wire of the stock board-to-board cable. HB_5V never touches +5V or ESP_5V.
 - The board-to-board data wires are NOT reproduced: each board's PA2/PA3 goes only to the bus as listed above.
