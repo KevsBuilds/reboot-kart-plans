@@ -611,7 +611,7 @@
 		(descr "Diode, DO-41_SOD81 series, Axial, Horizontal, pin pitch=10.16mm, length*diameter=5.2*2.7mm^2, https://www.diodes.com/assets/Package-Files/DO-41-Plastic.pdf")
 		(tags "Diode DO-41_SOD81 series Axial Horizontal pin pitch 10.16mm  length 5.2mm diameter 2.7mm")
 		(property "Reference" "D2"
-			(at 5.08 -2.47 90)
+			(at 5.08 2.47 90)
 			(layer "F.SilkS")
 			(uuid "348985d2-7fb5-4ebc-9a75-901fe315d36b")
 			(effects
@@ -3941,7 +3941,7 @@
 		(descr "Resistor, Axial_DIN0207 series, Axial, Horizontal, pin pitch=10.16mm, 0.25W = 1/4W, length*diameter=6.3*2.5mm^2, http://cdn-reichelt.de/documents/datenblatt/B400/1_4W%23YAG.pdf")
 		(tags "Resistor Axial_DIN0207 series Axial Horizontal pin pitch 10.16mm 0.25W = 1/4W length 6.3mm diameter 2.5mm")
 		(property "Reference" "R17"
-			(at 159.845 48.105 90)
+			(at 5.08 -2.37 90)
 			(layer "F.SilkS")
 			(uuid "43c4041c-0d8d-4c8e-ae95-8da90f4819a7")
 			(effects
@@ -5487,7 +5487,7 @@
 		(descr "JST XH series connector, B4B-XH-A (http://www.jst-mfg.com/product/pdf/eng/eXH.pdf)")
 		(tags "connector JST XH vertical")
 		(property "Reference" "J9"
-			(at 3.75 -3.55 0)
+			(at 3.75 4.8 0)
 			(layer "F.SilkS")
 			(uuid "757cc91c-04bc-4c76-bc1d-5b8daf70093f")
 			(effects
@@ -8678,7 +8678,7 @@
 		(descr "Diode, DO-35_SOD27 series, Axial, Horizontal, pin pitch=7.62mm, length*diameter=4*2mm^2, http://www.diodes.com/_files/packages/DO-35.pdf")
 		(tags "Diode DO-35_SOD27 series Axial Horizontal pin pitch 7.62mm  length 4mm diameter 2mm")
 		(property "Reference" "D1"
-			(at 5.12 -2.12 0)
+			(at 3.81 2.3 0)
 			(layer "F.SilkS")
 			(uuid "b02ef118-94b2-424d-9837-86bf8f1a8ab0")
 			(effects
@@ -11678,7 +11678,7 @@
 		(descr "Through hole straight socket strip, 1x20, 2.54mm pitch, single row (from Kicad 4.0.7), script generated")
 		(tags "Through hole socket strip THT 1x20 2.54mm single row")
 		(property "Reference" "J2"
-			(at 0 -2.77 0)
+			(at -3.2 2.5 90)
 			(layer "F.SilkS")
 			(uuid "bee433f6-49ab-4bfe-8d9b-72ffb3d06ff3")
 			(effects
@@ -20880,6 +20880,50 @@
 				(xy 103.243947 64.403895) (xy 103.181161 64.638214) (xy 103.1495 64.878711) (xy 101.47806 64.878711)
 				(xy 101.478092 64.873848) (xy 101.499204 61.622564) (xy 101.519323 61.555654) (xy 101.572423 61.510243)
 				(xy 101.622562 61.499371) (xy 198.87616 61.000635)
+			)
+		)
+	)
+	(gr_text "PULL\nFOR USB"
+		(at 112.5 100.5 0)
+		(layer "F.SilkS")
+		(uuid "b0000001-0001-4000-8000-000000000001")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "HB_5V ISO"
+		(at 108.5 117.2 0)
+		(layer "F.SilkS")
+		(uuid "b0000001-0001-4000-8000-000000000002")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "+"
+		(at 121.5 73.3 0)
+		(layer "F.SilkS")
+		(uuid "b0000001-0001-4000-8000-000000000003")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "-"
+		(at 115.4 73.3 0)
+		(layer "F.SilkS")
+		(uuid "b0000001-0001-4000-8000-000000000004")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
 			)
 		)
 	)
