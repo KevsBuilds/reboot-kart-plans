@@ -1,6 +1,6 @@
 # ReKart plans
 
-**A go-kart built from a dead hoverboard.** Plans and code for ReKart, a drive-by-wire electric go-kart built from a used hoverboard for under $400 in parts. Made by Reboot Engineering, four seniors at Bartlett High School (Illinois), for PLTW Capstone Honors, 2026–27.
+**A go-kart built from a dead hoverboard.** Plans and code for ReKart, a drive-by-wire electric go-kart built from a used hoverboard for under $400 in parts (battery not included: ours is donated). Made by Reboot Engineering, four seniors at Bartlett High School (Illinois), for PLTW Capstone Honors, 2026–27.
 
 Project site and build log: https://kevsbuilds.github.io/HoverboardKart/
 
@@ -24,7 +24,8 @@ This is a student project, not a certified product. It's a vehicle with a lithiu
 - **Drivetrain:** the hoverboard's own hub motors and its two split control boards (one per wheel), reflashed with our fork of [Hoverboard-Firmware-Hack-Gen2.x](https://github.com/RoboDurden/Hoverboard-Firmware-Hack-Gen2.x) in UART bus mode.
 - **Controls (updated Nov 30, 2026):** a steering wheel with an angle sensor, a hall-effect thumb throttle and a hall-effect brake trigger on the wheel, plus a mechanical foot brake as backup (optional upgrades: a load-cell brake pedal for proportional braking from the same pedal, and a hall-effect foot throttle), read by an ESP32 that mixes steer and speed and sends each wheel's speed to its board over one shared UART bus (19200 baud, board IDs 0 and 1).
 - **Safety:** brake overrides throttle, an out-of-range throttle or brake signal stops the kart, throttle must be zero at power-on, reverse only when stopped, a 12 mph hard cap with speed modes (4 / 7 / 12 mph; 7 mph max indoors), and a wireless kill switch over ESP-NOW that stops the kart after 200 ms without a signal.
-- **Battery:** Bioenno Power BLF-3650AS, a 36 V LiFePO4 pack (12S, 43.8 V full), sponsored by [Bioenno Power](https://www.bioennopower.com/). Charged only with a 43.8 V LiFePO4 charger.
+- **Battery:** Bioenno Power BLF-3650AS, a 36 V LiFePO4 pack (12S, 43.8 V full), sponsored by [Bioenno Power](https://www.bioennopower.com/). Charged only with a 43.8 V LiFePO4 charger. **Not counted in the $400:** you supply your own 12S LiFePO4 pack (43.8 V full charge, with a BMS rated for the load) and its matching charger.
+- **Build tiers:** a **base** build (cheapest, fully safe) and an **upgraded** build (what our team kart uses). See [docs/tiers.md](docs/tiers.md).
 - **Frame:** 1.5 in 6061 aluminum square tube bolted together with gusset plates. No welding.
 
 ## Licenses
