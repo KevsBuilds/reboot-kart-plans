@@ -20,7 +20,7 @@ Two ways to build ReKart. Both use the same PCB, firmware and safety rules (kill
 | Throttle | Hall foot throttle pedal (optional) |
 | Brake | One foot pedal: 150 kg load cell + HX711 (J8, load-cell build) for proportional electronic braking, with the end of travel pulling a cable to mechanical tire scrub pads |
 | Display | MSP3525 3.5 in IPS screen (J10) |
-| Obstacle sensing | TF-Luna lidar, auto braking (J12) |
+| Obstacle sensing | Not in the first build (J12 left empty; TF-Luna dropped to save cost) |
 | Lighting | Addressable LED strip on its own fused buck (J13) |
 
 ## Battery (not in either tier's price)

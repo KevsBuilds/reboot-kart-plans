@@ -19,18 +19,21 @@ Source: the team's ClickUp BOM as of the Rev V blueprint (Nov 30, 2026). **All p
 | Mechanical backup brake (cables, springs, pads, switch) | Base | $20 | $30 |
 | **Base subtotal** | | **$330** | **$499** |
 | Brake load cell (150 kg) + HX711 | Upgrade | $14 | $14 |
-| Dashboard screen + distance sensor (TF-Luna) | Upgrade | $15 | $38 |
+| Dashboard screen (MSP3525) | Upgrade | $15 | $20 |
 | PETG and side pod plastic (build the side pods last) | Upgrade | $35 | $50 |
-| **Upgrade subtotal** | | **$64** | **$102** |
-| **Total (base + upgrade)** | | **$394** | **$601** |
+| **Upgrade subtotal** | | **$64** | **$84** |
+| **Total (base + upgrade)** | | **$394** | **$583** |
 
-The BOM lists some of these as single lines. We split them between tiers by estimate: throttle/brake vs load cell, screen/sensor vs kill switch/buck, and EMT bumper vs PETG/side pods.
+The BOM lists some of these as single lines. We split them between tiers by estimate: throttle/brake vs load cell, screen/sensor vs kill switch/buck (the sensor is now dropped, see below), and EMT bumper vs PETG/side pods.
 
 ## What our team already has (no school order needed)
 For now we already have these in hand, so the school does not need to order them: the Gyroor hoverboard, the ST-Link, SD card, ESP32 board, wire and resistors, the donated battery and the donated seat. They are still priced above so the plans show the real cost of a build.
 
 ## Battery and charger
 Not counted. We only needed a separate battery and charger because our hoverboard came without its battery. Our Bioenno LiFePO4 pack is donated. A builder with a complete hoverboard can start from its original battery and charger. Our firmware's battery limits are set for the 12S LiFePO4 pack, so a different pack needs them changed and re-checked before driving.
+
+## Dropped from the first build
+The TF-Luna distance sensor (auto braking, about $25) is not in the first build. J12 stays empty. If we add one later, a UART ultrasonic sensor (about $10 to $15) fits J12 without a PCB change, but it is better for a warning than a hard stop at 12 mph. Brake behavior needs sign-off before any firmware uses it.
 
 ## Not in the totals
 | Item | Estimate |
