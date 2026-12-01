@@ -7,7 +7,7 @@ Bus wiring copies the bench setup that passed on Nov 18/20 (`esp32/bench-keyboar
 - Draw/edit KiCad 10 on the OptiPlex Flatpak or Windows; close the schematic/PCB in KiCad before direct file edits.
 - ERC must be 0 errors after every change: `kicad-cli sch erc ELEC-control-board.kicad_sch`
 - Board 5 V (J5/J6 pin 4) never connects to the ESP32. Never power the ESP32 from a hoverboard board.
-- Status (Nov 30, 2026): schematic has 47 THT parts (J8 dual build added: JP4, R7, R8, C5; ERC 0, `tools/check_netlist.py` passes). The `100 × 80 mm` 2-layer PCB was routed Nov 28 with the 43 earlier parts; **PCB update pending**: F8 from schematic, place + route JP4/R7/R8/C5, then DRC `0` errors / `0` unconnected / `0` schematic parity. PCBWay order by Feb 15 after bench verification.
+- Status (Nov 30, 2026): all 47 THT footprints assigned (incl. J8 dual build: JP4, R7, R8, C5) and `100 × 80 mm` 2-layer PCB routed (`0` DRC errors, `0` DRC warnings, `0` unconnected, `0` schematic parity; ERC `0`, `tools/check_netlist.py` passes); PCBWay order by Feb 15 after bench verification.
 
 ## Assembly: through-hole (decided Nov 22)
 All parts are through-hole (THT). All 47 THT footprints are assigned (see Footprints & PCB layout setup).
@@ -228,7 +228,7 @@ Gen2.x fork `rekart-firmware`, branch `gyroor-ol20180703` (master 2.2.20.1, slav
   - Screw terminals: `J3` faces UP (`1.67 mm` inside top edge), `J4` faces LEFT (`1.67 mm` inside left edge). All other connectors sit inside `Edge.Cuts`, zero tall parts sit inside the ESP32 shadow, and all 4 M3 corner holes (`H1–H4`) have `> 7 mm` clearance to every pad.
 - **PCBWay manufacturing check (2-layer, `1.6 mm` FR4, `1 oz` Cu, `<= 100 × 100 mm` tier):**
   - Min track `0.30 mm` (PCBWay min `0.15 mm`), min via `0.40 mm` drill / `0.20 mm` ring (min `0.30 / 0.13 mm`), min THT `0.80 mm` drill / `0.35 mm` ring.
-  - Saved PCB status (Nov 28, 2026): `J13`/`R19` are routed and `kicad-cli` DRC passed with `0` violations, `0` unconnected items, and `0` schematic parity issues. Before PCBWay order: do a final `Alt+3` 3D check, add any optional silkscreen labels, and inspect Gerbers + Excellon drills in KiCad Gerber Viewer and PCBWay's online viewer.
+  - Saved PCB status (Nov 30, 2026): `J8` dual build (`JP4`/`R7`/`R8`/`C5`) is routed and `pcb/check.sh` passed with `0` violations, `0` unconnected items, and `0` schematic parity issues. Before PCBWay order: do a final `Alt+3` 3D check, add any optional silkscreen labels, and inspect Gerbers + Excellon drills in KiCad Gerber Viewer and PCBWay's online viewer.
 - **Parts-to-footprint match check:**
   - `J3`/`J4`: 5.08 mm pitch screw terminals (`1.3 mm` drill); `C1`: `10 mm` dia / `5.0 mm` pitch; `C2`: `8 mm` dia / `3.5 mm` pitch; `C3–C9`: `5.0 mm` pitch; `R1–R19`: 1/4 W axial (`10.16 mm` pitch); `J1`/`J2`: tack-solder corner pins with the ESP32 plugged into both sockets so rows stay parallel; verify 6-pin JST-XH kit pitch (`12.5 mm` vs `12.7 mm` pin 1–6).
 - **Bench bring-up sequence (on board arrival):**
