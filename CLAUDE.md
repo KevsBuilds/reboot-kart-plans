@@ -10,8 +10,8 @@ Decided in the Claude project chat on Nov 30, 2026. Anything older that disagree
 - **Throttle:** Hall **thumb throttle** on the right grip → J7 / GPIO32 (unchanged circuit). Foot throttle pedal = optional upgrade.
 - **Brake, team kart:** one foot pedal. **150 kg load cell + HX711** on J8 (GPIO33 DT, GPIO15 SCK, 3.3 V) = proportional electronic brake; the end of the pedal travel pulls a cable to **mechanical tire scrub pads** (spring-limited, can't lock the wheels). NC microswitch at the end of travel in series with the wheel e-stop (J11.1, GPIO34).
 - **Brake, published plans:** base = second Hall thumb throttle as a brake trigger on the left grip (J8, analog); load-cell pedal = optional upgrade.
-- **J8 TODO (Kevin, KiCad, before the Feb 15 PCBWay order):** dual build option. Keep 4-pin J8 (1 = J8_V, 2 = GND, 3 = BRK_SIG, 4 = BRK_SCK/GPIO15). Add **JP4** (3-pin: 1-2 +3V3 default/load cell, 2-3 +5V/Hall), **R7 10k** series BRK_SIG -> GPIO33 (always fitted), **R8 12k** + **C5 100n** to GND (Hall build only, DNP for load cell). Full spec: SPEC.md "Brake input (decided Nov 30, final)". After Kevin draws it: update SPEC.md nets + `tools/check_netlist.py`, run `pcb/check.sh`.
-- **Firmware TODO:** build flag `BRAKE_INPUT = LOADCELL | HALL` (Hall: no INPUT_PULLUP on GPIO33, window 0.30-2.45 V; load cell: not ready > 100 ms -> stop). Only one brake input at a time.
+- **J8 dual build: schematic DONE (Nov 30).** J8 1 = J8_V, 2 = GND, 3 = BRK_SIG, 4 = BRK_SCK/GPIO15; **JP4** (1-2 +3V3 default/load cell, 2-3 +5V/Hall), **R7 10k** BRK_SIG -> BRK_IN -> GPIO33 (always fitted), **R8 12k** + **C5 100n** BRK_IN -> GND (Hall build only, DNP for load cell). SPEC.md + `tools/check_netlist.py` updated, ERC 0, netlist checks pass. **PCB TODO (Kevin, before the Feb 15 order):** pull, Update PCB from Schematic (F8), place + route JP4/R7/R8/C5, re-route J8.1/J8.3/J1.8 nets, DRC 0 incl. schematic parity.
+- **Firmware: `esp32/controller/` DONE (compile only).** `pio run -e loadcell` / `-e hall` sets `BRAKE_INPUT`. Hall: no INPUT_PULLUP on GPIO33, window 0.30-2.45 V; load cell: not ready > 100 ms -> stop. Only one brake input at a time. Calibration values (throttle/brake ranges, HX711 full scale, bus units vs mph) are placeholders until the Dec 13 bench.
 - **Kept:** GPIO2 = LED strip data (drop the port if USB flashing fails with J13 plugged in). No new ESP32.
 - **Bench test before the order (Dec 13):** bus with BAT43 + 4.7k (Nov 21 pass was 1N4148 + 10k), throttle window, load cell timeout, Hall trigger build, end-of-travel switch, LED port + flashing.
 
@@ -20,7 +20,7 @@ Decided in the Claude project chat on Nov 30, 2026. Anything older that disagree
 |---|---|
 | `pcb/` | KiCad 10 boards, one folder each; `pcb/check.sh` runs the checks. Board rules: [pcb/ELEC-control-board/CLAUDE.md](pcb/ELEC-control-board/CLAUDE.md), spec: [SPEC.md](pcb/ELEC-control-board/SPEC.md) |
 | `firmware/` | Gen2.x fork, settings and flashing notes (links only, no firmware binaries): [firmware/README.md](firmware/README.md) |
-| `esp32/` | ESP32 main controller and kill-switch code; `bench-keyboard/` is the current bench test (PlatformIO) |
+| `esp32/` | ESP32 code (PlatformIO): `controller/` = main controller (`-e loadcell` / `-e hall`), `bench-keyboard/` = keyboard bench test; kill switch to come |
 | `cad/` | Fusion exports: STEP, DXF, drawing PDFs (after the Dec 20, 2026 CAD freeze) |
 | `docs/` | Wiring diagram, parts list, build guide, test data |
 
@@ -56,7 +56,7 @@ pcb/check.sh                       # every pcb/*/ with a .kicad_pro
 pcb/check.sh ELEC-control-board    # one board
 ```
 Writes `<board>/reports/` (erc/drc .json + .rpt, bom.csv, netlist.net). Prints a summary
-table; exits 1 on any error-severity violation (warnings don't fail).
+table; exits 1 on any error-severity violation or any schematic-parity issue (other warnings don't fail).
 
 ## Build (hoverboard firmware, compile only)
 Source: `~/dev/rekart-firmware` (our Gen2.x fork), branch `gyroor-ol20180703`. PlatformIO is
@@ -71,3 +71,13 @@ pio run -e genericGD32F103C8 -e genericGD32F130C8   # build only: never add -t u
 | Slave (HY-A02, GD32F130, bus id 1) | `genericGD32F130C8` | 2.1.28 sub 1 | `.pio/build/genericGD32F130C8/firmware.bin` |
 
 Layout per chip is chosen in `Inc/config.h`. Copy the `.bin` files to Kevin's PC for flashing.
+
+## Build (ESP32 controller, compile only)
+```bash
+cd ~/dev/rekart-plans/esp32/controller
+pio run -e loadcell -e hall   # build only: never add -t upload
+```
+| Env | Brake build | J8 hardware |
+|---|---|---|
+| `loadcell` | team kart: 150 kg load cell + HX711 | JP4 1-2 (3V3), R8/C5 not fitted |
+| `hall` | published plans: Hall brake trigger | JP4 2-3 (5V), R8 12k + C5 100n fitted |

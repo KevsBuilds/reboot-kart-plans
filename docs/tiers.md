@@ -25,3 +25,15 @@ Two ways to build ReKart. Both use the same PCB, firmware and safety rules (kill
 
 ## Battery (not in either tier's price)
 Any 12S LiFePO4 pack, 43.8 V full charge, with a BMS rated for the load and a fuse at the pack end. Use the charger made for that pack. See the main README safety notes.
+
+## Brake build option (same PCB, J8)
+Pick one brake input per kart. The board and the firmware build must match.
+
+| | Base: Hall brake trigger | Upgrade: load-cell pedal |
+|---|---|---|
+| JP4 shunt | 2-3 (5 V) | 1-2 (3.3 V, default) |
+| R8 12k + C5 100n | Fit both | Leave empty |
+| R7 10k | Fit | Fit |
+| Firmware | `pio run -e hall` (in `esp32/controller`) | `pio run -e loadcell` |
+
+> Never run the HX711 on 5 V (JP4 2-3): its 5 V output can damage the ESP32. If the wrong build is flashed or a part is wrong, the kart detects a brake fault and will not drive.

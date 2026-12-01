@@ -4,6 +4,7 @@
 //   GPIO27 (TX) -> 1 k -> both boards' PA3
 //   Master PA2 -> GPIO26 (RX) direct; slave PA2 -> 1N4148 (band toward slave) -> GPIO26
 //   10 k from GPIO26 to 3.3 V, GND shared. Never power the ESP32 from the board's 5 V.
+//   (Nov 18/21 bench parts. The PCB uses BAT43 + 4.7 k instead; re-test on Dec 13.)
 // Power the boards BEFORE the ESP32, unplug the ESP32 FIRST.
 // Bench supply: 24 V, current limit 1.0 A.
 //

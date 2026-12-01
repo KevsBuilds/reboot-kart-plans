@@ -7,10 +7,10 @@ Bus wiring copies the bench setup that passed on Nov 18/20 (`esp32/bench-keyboar
 - Draw/edit KiCad 10 on the OptiPlex Flatpak or Windows; close the schematic/PCB in KiCad before direct file edits.
 - ERC must be 0 errors after every change: `kicad-cli sch erc ELEC-control-board.kicad_sch`
 - Board 5 V (J5/J6 pin 4) never connects to the ESP32. Never power the ESP32 from a hoverboard board.
-- Status (Nov 28, 2026): all 43 THT footprints assigned and `100 × 80 mm` 2-layer PCB routed (`0` DRC errors, `0` warnings, `0` unconnected, `0` schematic parity); PCBWay order by Feb 15 after bench verification.
+- Status (Nov 30, 2026): schematic has 47 THT parts (J8 dual build added: JP4, R7, R8, C5; ERC 0, `tools/check_netlist.py` passes). The `100 × 80 mm` 2-layer PCB was routed Nov 28 with the 43 earlier parts; **PCB update pending**: F8 from schematic, place + route JP4/R7/R8/C5, then DRC `0` errors / `0` unconnected / `0` schematic parity. PCBWay order by Feb 15 after bench verification.
 
 ## Assembly: through-hole (decided Nov 22)
-All parts are through-hole (THT). All 43 THT footprints are assigned (see Footprints & PCB layout setup).
+All parts are through-hole (THT). All 47 THT footprints are assigned (see Footprints & PCB layout setup).
 1. Hand soldering with an iron, bare boards only (PCBWay free boards, no assembly): THT is the easiest to place and solder by hand, and the joints are easy to inspect by eye.
 2. Perfboard v1 uses the same parts: perfboard is 2.54 mm THT, so one THT parts order covers both boards. With SMD you would need two orders or adapter boards.
 3. Bench rework: THT parts can be desoldered with a pump or wick, legs can be clipped and lifted, and you can tack a bodge wire onto a lead. Small SMD (0603/0805) is harder to swap without hot air.
@@ -78,7 +78,7 @@ Bioenno BLF-3650AS, sponsored by Bioenno Power. Replaces the 10S Li-ion (42 V). 
 
 ## ESP32
 - Freenove ESP32-WROVER on 2 x `Connector:Conn_01x20_Socket` (J1 left, J2 right; pin 1 = antenna end). Header row spacing (J1 to J2, pin center to center): measured 25.3 mm (calipers Nov 21: outer edges 26.0, inner edges 24.6) = 25.4 mm (1.000 in, 10 x 2.54) for the footprint.
-- In use: GPIO27 = bus TX, GPIO26 = bus RX, GPIO36 = battery sense. Sheet 2: pedals 32 (thr) / 33+15 (brk HX711 DT/SCK), AS5600 I2C 21/22, screen SPI 18/23/19 + CS 5, DC 4, BL 13, SD CS 25, wheel controls 34 (E-stop) / 39 (mode) / 14 (dir), TF-Luna 35, LED strip data 2. Every free GPIO is now used (no spare).
+- In use: GPIO27 = bus TX, GPIO26 = bus RX, GPIO36 = battery sense. Sheet 2: throttle 32 / brake 33 (BRK_IN: HX711 DOUT or Hall signal via R7) + 15 (HX711 SCK), AS5600 I2C 21/22, screen SPI 18/23/19 + CS 5, DC 4, BL 13, SD CS 25, wheel controls 34 (E-stop) / 39 (mode) / 14 (dir), TF-Luna 35, LED strip data 2. Every free GPIO is now used (no spare).
 - Avoid 0, 12, 16, 17 (16/17 = PSRAM; GPIO15/MTDO = HX711 SCK output; GPIO2 = addressable LED data output via 470 ohm — high-Z LED DIN keeps GPIO2 low/floating during flashing). Camera connector stays unplugged (shares 26/27 and others).
 - Unused socket pins get a no-connect (X) until sheet 2 uses them. Write the silkscreen name of every socket pin in a text box on the sheet.
 
@@ -165,6 +165,7 @@ JP3 symbol is a local copy of Jumper_3_Bridged12 with the bridge on 2-3 (KiCad h
 
 ### Nets (sheet 2)
 Brake input (decided Nov 30, final): **J8 is a dual build option** (drawn in `controls.kicad_sch`). Team kart = load-cell brake pedal (150 kg + HX711, below). Published plans = base brake is a second Hall thumb throttle on the left grip; load cell = optional upgrade. Throttle (J7) = Hall thumb throttle on the right grip; Hall foot throttle pedal = optional upgrade. Fail-safe: HX711 wrongly on 5 V -> 10k limits clamp current (~0.14 mA) and HX711 won't clock -> timeout -> stop; R8 fitted on a load-cell build -> DOUT high reads ~1.8 V -> timeout -> stop. Firmware flag `BRAKE_INPUT = LOADCELL | HALL` (Hall: no INPUT_PULLUP, window 0.30-2.45 V). One brake input at a time. Mechanical backup brake: NC microswitch at the END of brake-pedal travel in series with the wheel e-stop on J11.1 (GPIO34).
+Open check (Dec 13 bench, load-cell build): R7 (10k) sits between the HX711 DOUT and GPIO33's internal pull-up (~45k typ., datasheet range lower). DOUT low then reads ~0.6 V at GPIO33 (typ.), vs the ESP32 V_IL max 0.825 V. Measure GPIO33 with DOUT low; if > 0.6 V, drop INPUT_PULLUP and fit an external 100k pull-up on BRK_IN instead (pull-up keeps the cut-cable -> timeout behaviour).
 
 Pedals (throttle = Hall, 5 V in, cables 30-50 cm; brake = 150 kg load cell + HX711 amplifier at 3.3 V, modded to 80 Hz, OR Hall brake trigger at 5 V):
 - J7 (throttle): 1 = +5V, 2 = GND, 3 = THR_SIG. THR_SIG -> R5 (10k) -> THR_ADC; R6 (12k) THR_ADC -> GND; C4 THR_ADC -> GND; THR_ADC -> GPIO32. No extra pull-down: the 12k bottom resistor pulls a cut signal wire to 0 V. Firmware fault window (after the divider): < 0.30 V or > 2.45 V -> stop.
@@ -198,7 +199,7 @@ LED strip (addressable WS2812B-V5 / WS2815, external fused 5 V / 12 V buck — n
 Not on this board: wireless kill switch (remote + separate XIAO cut-off board at the contactor, v2), power switch, main 30 A fuse and the 1 A battery-feed fuse (all before J3).
 
 ### Sheet 2 open questions
-- A. ~~Pedal part, AS5600 cable, screen module~~ **Decided Nov 22:** screen = LCDwiki MSP3525 (J10 1x14, touch pins NC); pedals = two identical generic 3-wire hall foot throttles (J7/J8 order +5V, GND, SIG, divider 10k/12k unchanged); board in the electronics box at the base of the steering column. Cables: screen < 40 cm, AS5600 ~30 cm, pedals 30-50 cm, TF-Luna 50-70 cm, hoverboard bus ~1.3-1.6 m (< 2 m limit). Still to verify on arrival: MISO release when CS is high (SD sharing), backlight polarity. (Superseded Nov 28: throttle = KY-035 49E on J7; brake = 150 kg load cell + HX711 on 4-pin J8 +3V3/GND/GPIO33/GPIO15, R7/R8/C5 removed; addressable LED strip data added on 2-pin J13 + R19 470 -> GPIO2.)
+- A. ~~Pedal part, AS5600 cable, screen module~~ **Decided Nov 22:** screen = LCDwiki MSP3525 (J10 1x14, touch pins NC); pedals = two identical generic 3-wire hall foot throttles (J7/J8 order +5V, GND, SIG, divider 10k/12k unchanged); board in the electronics box at the base of the steering column. Cables: screen < 40 cm, AS5600 ~30 cm, pedals 30-50 cm, TF-Luna 50-70 cm, hoverboard bus ~1.3-1.6 m (< 2 m limit). Still to verify on arrival: MISO release when CS is high (SD sharing), backlight polarity. (Superseded Nov 28: throttle = KY-035 49E on J7; brake = 150 kg load cell + HX711 on 4-pin J8 +3V3/GND/GPIO33/GPIO15, R7/R8/C5 removed; addressable LED strip data added on 2-pin J13 + R19 470 -> GPIO2. Superseded again Nov 30: throttle = Hall thumb throttle on J7; J8 = dual build, R7/R8/C5 back with JP4, see "Brake input".)
 - B. ~~GPIO39 errata~~ **Decided Nov 22: swapped.** ESP32 erratum: GPIO36/39 get ~80 ns low glitches while the ADC or Wi-Fi/ESP-NOW is active, which can corrupt UART bytes. TF-Luna RX moved to GPIO35; the mode button moved to GPIO39 (a debounced button doesn't care).
 - C. ~~3V3 budget~~ **Decided Nov 22:** JP3 default = 5V (module has its own regulator); backlight ~95 mA is off the Freenove 3V3 regulator.
 
@@ -229,12 +230,12 @@ Gen2.x fork `rekart-firmware`, branch `gyroor-ol20180703` (master 2.2.20.1, slav
   - Min track `0.30 mm` (PCBWay min `0.15 mm`), min via `0.40 mm` drill / `0.20 mm` ring (min `0.30 / 0.13 mm`), min THT `0.80 mm` drill / `0.35 mm` ring.
   - Saved PCB status (Nov 28, 2026): `J13`/`R19` are routed and `kicad-cli` DRC passed with `0` violations, `0` unconnected items, and `0` schematic parity issues. Before PCBWay order: do a final `Alt+3` 3D check, add any optional silkscreen labels, and inspect Gerbers + Excellon drills in KiCad Gerber Viewer and PCBWay's online viewer.
 - **Parts-to-footprint match check:**
-  - `J3`/`J4`: 5.08 mm pitch screw terminals (`1.3 mm` drill); `C1`: `10 mm` dia / `5.0 mm` pitch; `C2`: `8 mm` dia / `3.5 mm` pitch; `C3, C4, C6–C9`: `5.0 mm` pitch; `R1–R6, R9–R19`: 1/4 W axial (`10.16 mm` pitch); `J1`/`J2`: tack-solder corner pins with the ESP32 plugged into both sockets so rows stay parallel; verify 6-pin JST-XH kit pitch (`12.5 mm` vs `12.7 mm` pin 1–6).
+  - `J3`/`J4`: 5.08 mm pitch screw terminals (`1.3 mm` drill); `C1`: `10 mm` dia / `5.0 mm` pitch; `C2`: `8 mm` dia / `3.5 mm` pitch; `C3–C9`: `5.0 mm` pitch; `R1–R19`: 1/4 W axial (`10.16 mm` pitch); `J1`/`J2`: tack-solder corner pins with the ESP32 plugged into both sockets so rows stay parallel; verify 6-pin JST-XH kit pitch (`12.5 mm` vs `12.7 mm` pin 1–6).
 - **Bench bring-up sequence (on board arrival):**
   1. Unpowered continuity check: no shorts on `+BATT`, `+5V`, `+3V3` to `GND`; confirm `HB_5V` is open (`∞ Ω`) to `+5V`, `ESP_5V`, and `+3V3`.
   2. First power-up (24 V / 1 A bench limit, ESP32 unplugged, `JP1` pulled): verify `+BATT` (~23.3 V after `D2`), `VBAT_SENSE` at `J1.3` (~1.23 V), `+5V` = `5.0 V`, `HB_5V` = `0 V`.
   3. Set `JP3` shunt on `2–3` (`+5V`); always pull `JP1` before plugging USB-C into the ESP32.
-  4. Bench-test HX711 (`J8`) at `3.3 V` with the `80 Hz / RATE` mod and verify timeout fault stop; bench-test LED strip (`J13`) powered from a separate fused buck (confirm USB flashing still works with `J13` connected; add an inline 74AHCT125 or sacrificial pixel at the strip buck only if an older 5 V WS2812B glitches on a long wire).
+  4. Bench-test `J8` both ways: load-cell build (`JP4` on `1–2`, R8/C5 out, `pio run -e loadcell`) at `3.3 V` with the `80 Hz / RATE` mod, verify the > 100 ms timeout stop with the HX711 unplugged; Hall build (`JP4` on `2–3`, R8/C5 fitted, `-e hall`), verify the 0.30–2.45 V window stop with the signal wire cut. Check the end-of-travel NC switch opens ESTOP (GPIO34 HIGH). Bench-test LED strip (`J13`) powered from a separate fused buck (confirm USB flashing still works with `J13` connected; add an inline 74AHCT125 or sacrificial pixel at the strip buck only if an older 5 V WS2812B glitches on a long wire).
   5. Hoverboard power order: power motor boards before ESP32, unplug ESP32 first.
 
 ## Check commands (OptiPlex, Flatpak)
