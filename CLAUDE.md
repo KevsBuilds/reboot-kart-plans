@@ -4,6 +4,17 @@ Hoverboard-based electric go-kart: Reboot Engineering's PLTW senior capstone, **
 Motor boards run our fork of **Hoverboard-Firmware-Hack-Gen2.x** (UART bus mode), not ZS-X11H
 controllers. Project overview, safety rules and licenses: [README.md](README.md).
 
+## Latest changes (Nov 30, 2026): read first
+Decided in the Claude project chat on Nov 30, 2026. Anything older that disagrees is superseded.
+- **Speed:** hard cap **12 mph everywhere** (modes 4 / 7 / 12; sport outdoors only; gym max 7). Firmware, README and docs that say 10 are out of date.
+- **Throttle:** Hall **thumb throttle** on the right grip → J7 / GPIO32 (unchanged circuit). Foot throttle pedal = optional upgrade.
+- **Brake, team kart:** one foot pedal. **150 kg load cell + HX711** on J8 (GPIO33 DT, GPIO15 SCK, 3.3 V) = proportional electronic brake; the end of the pedal travel pulls a cable to **mechanical tire scrub pads** (spring-limited, can't lock the wheels). NC microswitch at the end of travel in series with the wheel e-stop (J11.1, GPIO34).
+- **Brake, published plans:** base = second Hall thumb throttle as a brake trigger on the left grip (J8, analog); load-cell pedal = optional upgrade.
+- **J8 TODO (Kevin, KiCad, before the Feb 15 PCBWay order):** dual build option. Keep 4-pin J8 (1 = J8_V, 2 = GND, 3 = BRK_SIG, 4 = BRK_SCK/GPIO15). Add **JP4** (3-pin: 1-2 +3V3 default/load cell, 2-3 +5V/Hall), **R7 10k** series BRK_SIG -> GPIO33 (always fitted), **R8 12k** + **C5 100n** to GND (Hall build only, DNP for load cell). Full spec: SPEC.md "Brake input (decided Nov 30, final)". After Kevin draws it: update SPEC.md nets + `tools/check_netlist.py`, run `pcb/check.sh`.
+- **Firmware TODO:** build flag `BRAKE_INPUT = LOADCELL | HALL` (Hall: no INPUT_PULLUP on GPIO33, window 0.30-2.45 V; load cell: not ready > 100 ms -> stop). Only one brake input at a time.
+- **Kept:** GPIO2 = LED strip data (drop the port if USB flashing fails with J13 plugged in). No new ESP32.
+- **Bench test before the order (Dec 13):** bus with BAT43 + 4.7k (Nov 21 pass was 1N4148 + 10k), throttle window, load cell timeout, Hall trigger build, end-of-travel switch, LED port + flashing.
+
 ## Repo map
 | Dir | What |
 |---|---|
