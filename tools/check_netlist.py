@@ -30,7 +30,7 @@ ESP32_PINS = {
     "ESTOP": ["J1.5"],                                # GPIO34
     "TF_RX_IO": ["J1.6"],                             # GPIO35 (not 39: erratum)
     "THR_ADC": ["J1.7"],                              # GPIO32
-    "BRK_DT": ["J1.8"],                               # GPIO33 (HX711 DOUT)
+    "BRK_IN": ["J1.8"],                               # GPIO33 (HX711 DOUT / Hall brake)
     "BRK_SCK": ["J2.16"],                             # GPIO15 (HX711 SCK)
     "SD_CS": ["J1.9"],                                # GPIO25
     "DIR_IO": ["J1.12"],                              # GPIO14
@@ -65,10 +65,12 @@ EXPECTED = {
     "+3V3": ["R4.1"],
     "HB_5V": ["J5.4", "J6.4"],
     # ---- sheet 2 ----
-    # Pedals: throttle divider 10k/12k + 100n; brake HX711 (3.3 V)
+    # Pedals: throttle divider 10k/12k + 100n; brake dual-build (HX711 3.3 V / Hall 5 V)
     "THR_SIG": ["J7.3", "R5.1"],
     "THR_ADC": ["R5.2", "R6.1", "C4.1"],
-    "BRK_DT": ["J8.3"],
+    "J8_V": ["JP4.2", "J8.1"],
+    "BRK_SIG": ["J8.3", "R7.1"],
+    "BRK_IN": ["R7.2", "R8.1", "C5.1"],
     "BRK_SCK": ["J8.4"],
     # Steering
     "I2C_PU": ["JP2.2", "R9.1", "R10.1"],
@@ -97,9 +99,9 @@ EXPECTED = {
     "LED_DATA": ["J13.2", "R19.1"],
     "LED_IO": ["R19.2"],
 }
-EXPECTED["+5V"] += ["J7.1", "J12.1", "JP3.3"]
-EXPECTED["+3V3"] += ["J8.1", "J9.1", "JP2.1", "JP3.1", "R11.1", "R18.1", "R13.1", "R14.1", "R15.1"]
-EXPECTED["GND"] += ["J7.2", "J8.2", "R6.2", "C4.2", "J9.2", "J10.2", "C9.2",
+EXPECTED["+5V"] += ["J7.1", "J12.1", "JP3.3", "JP4.3"]
+EXPECTED["+3V3"] += ["JP4.1", "J9.1", "JP2.1", "JP3.1", "R11.1", "R18.1", "R13.1", "R14.1", "R15.1"]
+EXPECTED["GND"] += ["J7.2", "J8.2", "R6.2", "C4.2", "R8.2", "C5.2", "J9.2", "J10.2", "C9.2",
                     "J11.4", "J11.5", "C6.2", "C7.2", "C8.2", "J12.2", "J13.1"]
 NC_PINS = ESP32_NC + ["J11.6", "J12.4"]
 for net, pins in ESP32_PINS.items():
@@ -232,10 +234,13 @@ def main():
         got = {nm for nm, p in nets.items() if p & {f"{ref}.1", f"{ref}.2"}}
         check(got == {a, b}, f"{ref} between {a} and {b} (got {sorted(got)})")
     between("R5", "THR_SIG", "THR_ADC"); between("R6", "THR_ADC", "GND")
-    check("J8.1" in nets.get("+3V3", set()) and "J8.1" not in nets.get("+5V", set()),
-          "J8 (HX711) powered from +3V3, not +5V")
-    check("J8.3" in nets.get("BRK_DT", set()) and "J1.8" in nets.get("BRK_DT", set()),
-          "HX711 DOUT (J8.3) on GPIO33 (J1.8)")
+    check("J8.1" in nets.get("J8_V", set()) and "JP4.2" in nets.get("J8_V", set()),
+          "J8.1 powered via JP4.2 (J8_V), not directly on +5V/+3V3")
+    check("JP4.1" in nets.get("+3V3", set()) and "JP4.3" in nets.get("+5V", set()),
+          "JP4 selects between +3V3 (pin 1) and +5V (pin 3)")
+    between("R7", "BRK_SIG", "BRK_IN"); between("R8", "BRK_IN", "GND")
+    check("J8.3" in nets.get("BRK_SIG", set()) and "J1.8" in nets.get("BRK_IN", set()),
+          "J8.3 (BRK_SIG) -> R7 -> BRK_IN on GPIO33 (J1.8)")
     check("J8.4" in nets.get("BRK_SCK", set()) and "J2.16" in nets.get("BRK_SCK", set()),
           "HX711 SCK (J8.4) on GPIO15 (J2.16)")
     between("R13", "ESTOP", "+3V3")        # E-stop NC to GND: open (pressed / cut) reads HIGH

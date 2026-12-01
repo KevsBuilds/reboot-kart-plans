@@ -30,14 +30,14 @@ Parts with no reasonable THT option: none. R, C (ceramic + electrolytic), 1N4007
   - `J11` (`WHEEL_CTRL`, 6-pin): `Connector_JST:JST_XH_B6B-XH-A_1x06_P2.50mm_Vertical`.
   - `J13` (`LED_DATA`, 2-pin): `Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical`.
   - `JP1, JP2` (2-pin): `Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical`.
-  - `JP3` (3-pin): `Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical`.
+  - `JP3, JP4` (3-pin): `Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical`.
 - **Passives & diodes:**
   - `C1` (`100u/63V`): `Capacitor_THT:CP_Radial_D10.0mm_P5.00mm`.
   - `C2` (`470u/16V`): `Capacitor_THT:CP_Radial_D8.0mm_P3.50mm`.
-  - `C3, C4, C6–C9` (`100n`, `1u`): `Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm`.
+  - `C3–C9` (`100n`, `1u`): `Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm`.
   - `D1` (`BAT43` / `BAT85` DO-35 Schottky): `Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal`.
   - `D2` (`1N4007`): `Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal`.
-  - `R1–R6, R9–R19` (1/4 W axial): `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal`.
+  - `R1–R19` (1/4 W axial): `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal`.
 - **PCBWay 2-layer rules & netclasses (`.kicad_pro`):**
   - Board minimums: `0.25 mm` track/clearance, `0.8 / 0.4 mm` via, `0.5 mm` copper-to-edge, `1.0 / 0.15 mm` silkscreen text.
   - `Default` (signals): `0.30 mm` track, `0.25 mm` clearance, `0.8 / 0.4 mm` via.
@@ -143,6 +143,10 @@ Same rules as sheet 1: label-based, short stubs, ERC 0. TBD items are marked; do
 | R5 | Device:R | 10k |
 | R6 | Device:R | 12k |
 | C4 | Device:C | 100n |
+| JP4 | Jumper:Jumper_3_Bridged12 | J8_VCC_SEL (1-2 = 3V3 default/load cell; 2-3 = 5V Hall) |
+| R7 | Device:R | 10k |
+| R8 | Device:R | 12k (Hall only, DNP for load cell) |
+| C5 | Device:C | 100n (Hall only, DNP for load cell) |
 | R9, R10 | Device:R | 4.7k, 4.7k |
 | JP2 | Jumper:Jumper_2_Bridged | I2C_PU (remove if the AS5600 breakout has its own pull-ups) |
 | JP3 | Jumper:Jumper_3_Bridged23 | LCD_VCC_SEL (2-3 = 5V default; 1-2 = 3V3) |
@@ -160,11 +164,11 @@ Same rules as sheet 1: label-based, short stubs, ERC 0. TBD items are marked; do
 JP3 symbol is a local copy of Jumper_3_Bridged12 with the bridge on 2-3 (KiCad has no Bridged23); ERC warns "not found in library" for it.
 
 ### Nets (sheet 2)
-Brake input (decided Nov 30, final): **J8 is a dual build option.** Team kart = load-cell brake pedal (150 kg + HX711, below). Published plans = base brake is a second Hall thumb throttle on the left grip; load cell = optional upgrade. Throttle (J7) = Hall thumb throttle on the right grip; Hall foot throttle pedal = optional upgrade. TODO in KiCad (Kevin, before the Feb 15 order): keep J8 4-pin (1 = J8_V, 2 = GND, 3 = BRK_SIG, 4 = BRK_SCK/GPIO15); add **JP4** 3-pin jumper J8_V = 1-2 +3V3 (default, load cell) / 2-3 +5V (Hall); add **R7 10k** series BRK_SIG -> BRK_IN -> GPIO33 (always fitted); add **R8 12k** BRK_IN -> GND and **C5 100n** BRK_IN -> GND (Hall build only, DNP for load cell). Fail-safe: HX711 wrongly on 5 V -> 10k limits clamp current (~0.14 mA) and HX711 won't clock -> timeout -> stop; R8 fitted on a load-cell build -> DOUT high reads ~1.8 V -> timeout -> stop. Firmware flag `BRAKE_INPUT = LOADCELL | HALL` (Hall: no INPUT_PULLUP, window 0.30-2.45 V). One brake input at a time. Mechanical backup brake: NC microswitch at the END of brake-pedal travel in series with the wheel e-stop on J11.1 (GPIO34).
+Brake input (decided Nov 30, final): **J8 is a dual build option** (drawn in `controls.kicad_sch`). Team kart = load-cell brake pedal (150 kg + HX711, below). Published plans = base brake is a second Hall thumb throttle on the left grip; load cell = optional upgrade. Throttle (J7) = Hall thumb throttle on the right grip; Hall foot throttle pedal = optional upgrade. Fail-safe: HX711 wrongly on 5 V -> 10k limits clamp current (~0.14 mA) and HX711 won't clock -> timeout -> stop; R8 fitted on a load-cell build -> DOUT high reads ~1.8 V -> timeout -> stop. Firmware flag `BRAKE_INPUT = LOADCELL | HALL` (Hall: no INPUT_PULLUP, window 0.30-2.45 V). One brake input at a time. Mechanical backup brake: NC microswitch at the END of brake-pedal travel in series with the wheel e-stop on J11.1 (GPIO34).
 
-Current J8/J7 nets (throttle = Hall, 5 V in, cables 30-50 cm; brake = 150 kg load cell + HX711 amplifier, 3.3 V logic, modded to 80 Hz; J8 build option above still to be drawn):
+Pedals (throttle = Hall, 5 V in, cables 30-50 cm; brake = 150 kg load cell + HX711 amplifier at 3.3 V, modded to 80 Hz, OR Hall brake trigger at 5 V):
 - J7 (throttle): 1 = +5V, 2 = GND, 3 = THR_SIG. THR_SIG -> R5 (10k) -> THR_ADC; R6 (12k) THR_ADC -> GND; C4 THR_ADC -> GND; THR_ADC -> GPIO32. No extra pull-down: the 12k bottom resistor pulls a cut signal wire to 0 V. Firmware fault window (after the divider): < 0.30 V or > 2.45 V -> stop.
-- J8 (brake HX711): 1 = +3V3, 2 = GND, 3 = BRK_DT (GPIO33), 4 = BRK_SCK (GPIO15). Firmware enables INPUT_PULLUP on BRK_DT and treats HX711 ready timeout (> 100 ms) as a brake fault -> stop.
+- J8 (brake dual-build): 1 = J8_V, 2 = GND, 3 = BRK_SIG, 4 = BRK_SCK (GPIO15). JP4 (J8_VCC_SEL): 1 = +3V3, 2 = J8_V, 3 = +5V (default 1-2 = 3V3 for HX711; 2-3 = 5V for Hall). BRK_SIG -> R7 (10k) -> BRK_IN -> GPIO33 (always fitted). R8 (12k) BRK_IN -> GND and C5 (100n) BRK_IN -> GND (DNP for load cell; fitted for Hall). Firmware enables INPUT_PULLUP on BRK_IN in LOADCELL mode and treats HX711 ready timeout (> 100 ms) as a brake fault -> stop.
 
 Steering (AS5600 breakout on the column; cable ~30 cm, keep the 4.7k pull-ups; I2C 100 kHz)
 - J9: 1 = +3V3, 2 = GND, 3 = I2C_SDA (GPIO21), 4 = I2C_SCL (GPIO22).

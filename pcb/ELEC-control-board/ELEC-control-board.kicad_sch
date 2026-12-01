@@ -2949,7 +2949,7 @@
 (wire (pts (xy 45.72 55.88) (xy 43.18 55.88)) (stroke (width 0) (type default)) (uuid "2b1f5320-38ab-4f39-9b4d-cd4b02b736b3"))
 (global_label "THR_ADC" (shape passive) (at 43.18 55.88 180) (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify right)) (uuid "ed81af75-ee5f-4ec9-8ec7-6d2b1dc0a6dc") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 43.18 55.88 0) (effects (font (size 1.27 1.27)) (justify right) (hide yes))))
 (wire (pts (xy 45.72 58.42) (xy 43.18 58.42)) (stroke (width 0) (type default)) (uuid "61aa32a0-2484-41c1-8049-ce091ea66802"))
-(global_label "BRK_DT" (shape passive) (at 43.18 58.42 180) (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify right)) (uuid "b211944b-0e9f-4157-80c7-12da39a2f095") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 43.18 58.42 0) (effects (font (size 1.27 1.27)) (justify right) (hide yes))))
+(global_label "BRK_IN" (shape passive) (at 43.18 58.42 180) (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify right)) (uuid "b211944b-0e9f-4157-80c7-12da39a2f095") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 43.18 58.42 0) (effects (font (size 1.27 1.27)) (justify right) (hide yes))))
 (wire (pts (xy 45.72 60.96) (xy 43.18 60.96)) (stroke (width 0) (type default)) (uuid "55e8ca00-9ae0-4342-8aed-3be0ec4f12e5"))
 (global_label "SD_CS" (shape passive) (at 43.18 60.96 180) (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify right)) (uuid "e8b22e2b-04ba-4d74-a6ff-c3a0747b5a94") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 43.18 60.96 0) (effects (font (size 1.27 1.27)) (justify right) (hide yes))))
 (wire (pts (xy 45.72 63.5) (xy 30.48 63.5)) (stroke (width 0) (type default)) (uuid "fd629247-563b-41dc-8d7f-7305dabf67ca"))
