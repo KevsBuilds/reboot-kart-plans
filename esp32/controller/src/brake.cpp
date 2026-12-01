@@ -4,12 +4,18 @@
 
 #if BRAKE_INPUT == BRAKE_INPUT_LOADCELL
 
+// HX711 on J8: DOUT -> R7 10k -> GPIO33 (INPUT_PULLUP), SCK = GPIO15. JP4 on 1-2 (3V3), R8/C5 not fitted.
+// A cut cable or a missing HX711 reads HIGH (not ready) -> timeout -> fault.
 static int32_t tareCounts = 0;
-static float lastBrake = 0.0f;
+static bool tared = false;
+static float lastBrake = 1.0f;  // treat as full brake until the first good sample
 static uint32_t lastReadyMs = 0;
+static portMUX_TYPE hxMux = portMUX_INITIALIZER_UNLOCKED;
 
 static int32_t readHx711Raw() {
   uint32_t raw = 0;
+  // SCK high for > 60 us powers the HX711 down, so no interrupts during the 25 clocks (~50 us).
+  portENTER_CRITICAL(&hxMux);
   for (int i = 0; i < 24; i++) {
     digitalWrite(PIN_BRK_SCK, HIGH);
     delayMicroseconds(1);
@@ -17,15 +23,13 @@ static int32_t readHx711Raw() {
     digitalWrite(PIN_BRK_SCK, LOW);
     delayMicroseconds(1);
   }
-  // 25th pulse: channel A, gain 128
+  // 25th pulse: channel A, gain 128 for the next conversion
   digitalWrite(PIN_BRK_SCK, HIGH);
   delayMicroseconds(1);
   digitalWrite(PIN_BRK_SCK, LOW);
-  delayMicroseconds(1);
+  portEXIT_CRITICAL(&hxMux);
 
-  if (raw & 0x800000U) {
-    raw |= 0xFF000000U;  // sign-extend 24-bit two's complement
-  }
+  if (raw & 0x800000U) raw |= 0xFF000000U;  // sign-extend 24-bit two's complement
   return (int32_t)raw;
 }
 
@@ -34,23 +38,24 @@ void brakeInit() {
   pinMode(PIN_BRK_SCK, OUTPUT);
   digitalWrite(PIN_BRK_SCK, LOW);
   lastReadyMs = millis();
-  if (digitalRead(PIN_BRK_IN) == LOW) {
-    tareCounts = readHx711Raw();
-  }
 }
 
 float brakeReadNormalized(bool *fault) {
   uint32_t now = millis();
-  if (digitalRead(PIN_BRK_IN) == LOW) {
-    int32_t delta = readHx711Raw() - tareCounts;
+  if (digitalRead(PIN_BRK_IN) == LOW) {  // data ready
+    int32_t raw = readHx711Raw();
     lastReadyMs = now;
-    float norm = (float)delta / (float)HX711_FULL_SCALE;
+    if (!tared) {  // first sample = zero (foot off the pedal at power-up)
+      tareCounts = raw;
+      tared = true;
+    }
+    float norm = (float)(raw - tareCounts) / (float)HX711_FULL_SCALE;
     if (norm < 0.0f) norm = 0.0f;
     if (norm > 1.0f) norm = 1.0f;
     lastBrake = norm;
   }
 
-  if (now - lastReadyMs > HX711_TIMEOUT_MS) {
+  if (!tared || now - lastReadyMs > HX711_TIMEOUT_MS) {
     *fault = true;
     return 1.0f;  // safe stop
   }
@@ -60,6 +65,7 @@ float brakeReadNormalized(bool *fault) {
 
 #elif BRAKE_INPUT == BRAKE_INPUT_HALL
 
+// Hall trigger on J8: 5 V via JP4 2-3, SIG -> R7 10k -> BRK_IN, R8 12k + C5 100n to GND (fitted).
 void brakeInit() {
   pinMode(PIN_BRK_IN, INPUT);  // no INPUT_PULLUP on GPIO33 in Hall mode
 }

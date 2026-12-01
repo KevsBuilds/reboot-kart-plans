@@ -34,6 +34,13 @@ static const uint8_t ID_RIGHT        = 1;      // Gyroor slave
 static const uint32_t FRAME_MS       = 25;     // alternate wheels -> 50 ms per board
 static const uint32_t LINK_TIMEOUT_MS = 300;   // no reply -> stop
 static const int16_t BUS_MAX_SPEED   = 1000;   // Gen2.x full scale
+// Bus units -> mph is NOT calibrated yet: throttle maps mode/cap onto BUS_MAX_SPEED, and the
+// overspeed governor (wheel km/h from the bus replies) is what actually holds each mode's cap.
+static const float KMH_PER_MPH       = 1.609344f;
+// Ramps copied from esp32/bench-keyboard (Nov 21 bench), applied once per 50 ms cycle.
+static const int16_t RAMP_UP         = 15;     // ~300 units/s
+static const int16_t RAMP_DOWN       = 30;     // ~600 units/s (braking, overspeed)
+static const float THR_ARM_MAX       = 0.05f;  // throttle must be released to arm / re-arm
 
 // ---- Throttle / Hall fault window (after 10k/12k divider) ----
 static const float HALL_MIN_V        = 0.30f;
@@ -52,3 +59,4 @@ static const float    BRAKE_OVERRIDE_THRESH = 0.05f;
 static const float VBAT_WARN_V       = 37.2f;
 static const float VBAT_LIMP_V       = 36.0f;
 static const float VBAT_STOP_V       = 34.8f;
+static const uint32_t VBAT_IGNORE_MS = 10000;  // board's battery reading starts at a guess (SPEC)

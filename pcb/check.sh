@@ -41,6 +41,7 @@ ERC_WARN='[.sheets[]?.violations[]? | select(.severity == "warning")] | length'
 DRC_ALL='(.violations // []) + (.unconnected_items // []) + (.schematic_parity // [])'
 DRC_ERR="[$DRC_ALL | .[] | select(.severity == \"error\")] | length"
 DRC_WARN="[$DRC_ALL | .[] | select(.severity == \"warning\")] | length"
+PARITY='(.schematic_parity // []) | length'   # any parity issue fails: PCB out of sync with schematic
 
 # Which boards to check
 boards=()
@@ -83,6 +84,12 @@ for b in "${boards[@]}"; do
     kicad pcb drc --format report --severity-all --schematic-parity -o "$out/drc.rpt" "$pcb" || ok=0
     drc_e="$(jq "$DRC_ERR" "$out/drc.json" 2>/dev/null || echo '?')"
     drc_w="$(jq "$DRC_WARN" "$out/drc.json" 2>/dev/null || echo '?')"
+    parity="$(jq "$PARITY" "$out/drc.json" 2>/dev/null || echo '?')"
+    if [[ "$parity" != "0" ]]; then
+      echo "   schematic parity: $parity issue(s) (PCB not updated from schematic, F8):"
+      jq -r '.schematic_parity[]? | "     - " + .description + " " + ((.items // []) | map(.description) | join("; "))' "$out/drc.json" 2>/dev/null || true
+      ok=0
+    fi
   fi
 
   kicad sch export bom -o "$out/bom.csv" "$sch" || ok=0
