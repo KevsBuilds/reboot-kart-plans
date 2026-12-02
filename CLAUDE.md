@@ -4,6 +4,14 @@ Hoverboard-based electric go-kart: Reboot Engineering's PLTW senior capstone, **
 Motor boards run our fork of **Hoverboard-Firmware-Hack-Gen2.x** (UART bus mode), not ZS-X11H
 controllers. Project overview, safety rules and licenses: [README.md](README.md).
 
+## Latest changes (Dec 2, 2026)
+Decided in the project chat Dec 2. Details: [docs/braking.md](docs/braking.md). Sim numbers below are estimates, not measurements.
+- **Braking patch** in `esp32/controller`: slowing is set in g (lift 0.10, pedal 0.08-0.30 proportional, low battery 0.10) and turned into a ramp step from the master voltage; speed feedforward (`BRAKE_LEAD_PER_G`) makes braking start at once; the load cell now sets brake strength.
+- **Faults are ramped** at 0.30 g (e-stop, end-of-travel switch, throttle/brake fault, link lost); nothing jumps to command 0. Throttle must still be released to re-arm.
+- **Regen softening above 42 V** (floor 50 % at 44.5 V), **sport locked above 42 V** (cap 7, mode button skips it). Peak voltage logged (`pk=`), `OV!` above 46 V.
+- **Mechanical scrub pads confirmed** (~0.13 g at the end of pedal travel). Estimated from 12 mph: ~19 ft motors only, ~14.5 ft with pads, no skid.
+- **To calibrate Feb 7:** `BRAKE_LEAD_PER_G` = 950 x requested g / measured g. Also `MPH_PER_VOLT` on the Dec 13 wheels-up bench.
+
 ## Latest changes (Nov 30, 2026): read first
 Decided in the Claude project chat on Nov 30, 2026. Anything older that disagrees is superseded.
 - **Speed:** hard cap **12 mph everywhere** (modes 4 / 7 / 12; sport outdoors only; gym max 7). Firmware, README and docs that say 10 are out of date.

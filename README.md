@@ -8,7 +8,7 @@ Project site and build log: https://kevsbuilds.github.io/HoverboardKart/
 
 ## Safety first
 
-This is a student project, not a certified product. It's a vehicle with a lithium battery and electronic-only braking. If you build from these plans, you do so at your own risk. Wear a helmet, keep a spotter on the wireless kill switch, test at walking speed first, and never charge the battery unattended.
+This is a student project, not a certified product. It's a vehicle with a lithium battery. Braking is regen from the motor boards plus mechanical tire scrub pads, and there is no braking if power is lost. If you build from these plans, you do so at your own risk. Wear a helmet, keep a spotter on the wireless kill switch, test at walking speed first, and never charge the battery unattended.
 
 ## What's in here
 

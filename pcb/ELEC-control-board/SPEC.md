@@ -207,7 +207,7 @@ Not on this board: wireless kill switch (remote + separate XIAO cut-off board at
 1. Passed Nov 21: bus with only GND + HB_5V between boards, 0 bad frames on both ids over ~3,900 frames (24 V bench supply). Master 78M05 output 4.9 V, link pin 4 5.0 V, 0.01 V between them under power (direct trace).
 2. ~~Freenove board: does it have a diode between USB VBUS and the 5V pin?~~ **Answered Nov 21: no diode.** USB-C VBUS to the 5V header pin reads 0 both ways in diode mode (direct connection). JP1 stays; pull it before plugging in USB, or USB 5 V and the buck's +5V are tied together.
 3. HB_5V sags from 4.7 V to 4.1 V with the Gyroor slave's logic on it (about 20 mA extra; bench Nov 21). The slave's 3V3 still holds at 3.3 V. Find what's in series between the master's 5 V regulator and link pin 4 before the PCB order (Feb 15). On hold: re-check on the battery once the pack is decided and passes its arrival test (see Bench results).
-4. **Regen charge-current limit: not published, and there is no Bioenno contact, so it stays unknown.** Mitigation: a deceleration ramp limits regen, and the ESP32 logs the master's bus-reply voltage on hard stops and flags anything > 46 V (50 V caps on the hoverboard boards).
+4. **Regen charge-current limit: not published, and there is no Bioenno contact, so it stays unknown.** Mitigation (firmware, Dec 2): every slow-down is a deceleration ramp, softened above 42 V (down to 50 % at 44.5 V) with sport locked out (cap 7). The ESP32 logs the peak master bus-reply voltage (`pk=`) and flags `OV!` above 46 V (50 V caps on the hoverboard boards). See docs/braking.md.
 
 ## Known firmware limits
 Gen2.x fork `rekart-firmware`, branch `gyroor-ol20180703` (master 2.2.20.1, slave HY-A02 2.1.28.1). Design around these:
@@ -215,6 +215,9 @@ Gen2.x fork `rekart-firmware`, branch `gyroor-ol20180703` (master 2.2.20.1, slav
 - **No overvoltage protection.** Nothing in the firmware reacts to high bus voltage. Check the bulk capacitor voltage rating on both boards (12S LiFePO4 full = 43.8 V), and limit regen braking on a full pack.
 - **Slave `ADC_BATTERY_VOLT` is uncalibrated** (library default; the master has its own value). Calibrate both boards against a meter at the item 8 bench test.
 - **Battery reading starts at a 3.6 V/cell guess** (43.2 V for 12S) and filters slowly toward the real value. The ESP32 ignores low-battery levels for the first 10 s after boot.
+- **Bus timeout 500 ms** (`LOST_CONNECTION_STOP_MILLIS`, `Inc/remoteUartBus.h`): after that the board soft-brakes (filter 14, tau ~1 s) and outputs go off below ~4 % PWM. `TIMEOUT_MS` 2000 does not apply in REMOTE_UARTBUS.
+- **Commands below 50 are treated as 0** (deadband on the board).
+- **Input filter tau ~64 ms** (FILTER_SHIFT 10 at 16 kHz). With no current limit, the ESP32 command ramp is the only limit on braking torque.
 - Board low-battery levels (12S): beep below 37.2 V, orange below 36.0 V, red below 34.8 V. `BATTERY_LOW_SHUTOFF` stays off; the ESP32 owns limp/stop.
 
 ## Bench results
