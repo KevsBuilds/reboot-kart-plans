@@ -33,7 +33,7 @@ For now we already have these in hand, so the school does not need to order them
 Not counted. We only needed a separate battery and charger because our hoverboard came without its battery. Our Bioenno LiFePO4 pack is donated. A builder with a complete hoverboard can start from its original battery and charger. Our firmware's battery limits are set for the 12S LiFePO4 pack, so a different pack needs them changed and re-checked before driving.
 
 ## Dropped from the first build
-The TF-Luna distance sensor (auto braking, about $25) is not in the first build. J12 stays empty. If we add one later, a UART ultrasonic sensor (about $10 to $15) fits J12 without a PCB change, but it is better for a warning than a hard stop at 12 mph. Brake behavior needs sign-off before any firmware uses it.
+The TF-Luna distance sensor (auto braking, about $25) is not in the first build. J12 stays empty. If we add one later, a UART ultrasonic sensor (about $10 to $15) fits J12 without a PCB change, but it is better for a warning than a hard stop at 10 mph. Brake behavior needs sign-off before any firmware uses it.
 
 ## Not in the totals
 | Item | Estimate |

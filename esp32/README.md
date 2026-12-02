@@ -1,7 +1,7 @@
 # ESP32 code
 
 Coming soon:
-- `controller/`: reads the Hall thumb throttle (J7) and brake input (J8, selected at build time via `BRAKE_INPUT`: `LOADCELL` for HX711 or `HALL` for Hall trigger), applies safety rules (e-stop, fault windows, brake-overrides-throttle, 12 mph cap across 4 / 7 / 12 mph modes), and sends left/right wheel commands over the Gen2.x UART bus.
+- `controller/`: reads the Hall thumb throttle (J7) and brake input (J8, selected at build time via `BRAKE_INPUT`: `LOADCELL` for HX711 or `HALL` for Hall trigger), applies safety rules (e-stop, fault windows, brake-overrides-throttle, 10 mph cap across 4 / 7 / 10 mph modes), and sends left/right wheel commands over the Gen2.x UART bus.
   - Build (compile only): `cd esp32/controller && pio run -e loadcell -e hall`
 - `killswitch/`: the wireless remote. Sends a heartbeat every 50 ms over ESP-NOW; the kart stops after 200 ms of silence.
 

@@ -4,10 +4,17 @@ Hoverboard-based electric go-kart: Reboot Engineering's PLTW senior capstone, **
 Motor boards run our fork of **Hoverboard-Firmware-Hack-Gen2.x** (UART bus mode), not ZS-X11H
 controllers. Project overview, safety rules and licenses: [README.md](README.md).
 
+## Latest changes (Dec 2 evening): read first
+Kevin approved in the project chat Dec 2 evening. Sim numbers are estimates.
+- **Sport 10 mph, hard cap 10** (was 12; modes 4 / 7 / 10). Loaded top speed is only ~11 mph. Sim, 320 lb: from 10 mph ~15 ft regen only, ~12 ft with pads (360 lb: ~15 / ~11 ft); from 12 mph the heaviest rider missed 15 ft. 12 = possible later unlock only.
+- **Sport rules:** outdoors only, after the scrub pads pass, the Feb 7 tests pass, the caster ladder shows no wobble up to 10 mph, and stops from 10 mph are <= 15 ft with the heaviest rider. **Gym and Showcase: 7 mph max.**
+- **Board bus timeout 500 -> 200 ms** (rekart-firmware, `LOST_CONNECTION_STOP_MILLIS`): ESP32 sends each board a frame every 50 ms, 4 missed = soft brake.
+- **Steering limit smoothed** (`esp32/controller`): friction circle only for pedal braking / hard fault (not throttle lift or governor); kappa limit falls with tau 0.25 s; hard fault ramps kappa to 0 over 0.3 s from the last (good) value. [docs/steering.md](docs/steering.md).
+
 ## Latest changes (Dec 2, steering)
 Decided in the project chat Dec 2. Details: [docs/steering.md](docs/steering.md).
 - **Front swivel casters kept** (5 in, McMaster 23355T52); steering = rear wheel speed difference (drive-by-wire). No steering without power (known limit).
-- **Curvature mix** in `esp32/controller`: AS5600 angle -> virtual 30 deg lock -> kappa = tan(delta) / wheelbase, limited to 0.40 g lateral (friction circle 0.35 g while slowing) with a max(v^2, 0.25) floor; applied after ramps/feedforward on `speedNow`; no pivot turns; car-like reverse.
+- **Curvature mix** in `esp32/controller`: AS5600 angle -> virtual 30 deg lock -> kappa = tan(delta) / wheelbase, limited to 0.40 g lateral (friction circle 0.35 g only when pedal braking / hard fault; limit falls with tau 0.25 s) with a max(v^2, 0.25) floor; applied after ramps/feedforward on `speedNow`; no pivot turns; car-like reverse.
 - **MPU6050 gyro yaw hold** (0x68, same I2C bus): optional, missing/bad = open-loop mix, **not a fault**. Planned on new **J14** (JST-XH 4, 3V3/GND/SDA/SCL) next to J9: Kevin to add before the Feb 15 order.
 - **AS5600 loss (no magnet, or no good read > 100 ms) = hard fault**: ramped stop at 0.30 g, kappa 0.
 - **To calibrate:** `STEER_CENTER_RAW` (+ `STEER_DIR`, `GYRO_SIGN`) on the Dec 13 bench; `YAW_KP` and drift at 4 / 7 mph before Feb 7; caster speed ladder sets the sport cap.
@@ -17,12 +24,12 @@ Decided in the project chat Dec 2. Details: [docs/braking.md](docs/braking.md). 
 - **Braking patch** in `esp32/controller`: slowing is set in g (lift 0.10, pedal 0.08-0.30 proportional, low battery 0.10) and turned into a ramp step from the master voltage; speed feedforward (`BRAKE_LEAD_PER_G`) makes braking start at once; the load cell now sets brake strength.
 - **Faults are ramped** at 0.30 g (e-stop, end-of-travel switch, throttle/brake fault, link lost); nothing jumps to command 0. Throttle must still be released to re-arm.
 - **Regen softening above 42 V** (floor 50 % at 44.5 V), **sport locked above 42 V** (cap 7, mode button skips it). Peak voltage logged (`pk=`), `OV!` above 46 V.
-- **Mechanical scrub pads confirmed** (~0.13 g at the end of pedal travel). Estimated from 12 mph: ~19 ft motors only, ~14.5 ft with pads, no skid.
+- **Mechanical scrub pads confirmed** (~0.13 g at the end of pedal travel). Estimated from 12 mph (old cap): ~19 ft motors only, ~14.5 ft with pads. From 10 mph: see Dec 2 evening.
 - **To calibrate Feb 7:** `BRAKE_LEAD_PER_G` = 950 x requested g / measured g. Also `MPH_PER_VOLT` on the Dec 13 wheels-up bench.
 
 ## Latest changes (Nov 30, 2026): read first
 Decided in the Claude project chat on Nov 30, 2026. Anything older that disagrees is superseded.
-- **Speed:** hard cap **12 mph everywhere** (modes 4 / 7 / 12; sport outdoors only; gym max 7). Firmware, README and docs that say 10 are out of date.
+- **Speed:** ~~hard cap 12 mph (modes 4 / 7 / 12)~~ **superseded Dec 2 evening: cap 10 mph (modes 4 / 7 / 10)**; sport outdoors only; gym max 7.
 - **Throttle:** Hall **thumb throttle** on the right grip → J7 / GPIO32 (unchanged circuit). Foot throttle pedal = optional upgrade.
 - **Brake, team kart:** one foot pedal. **150 kg load cell + HX711** on J8 (GPIO33 DT, GPIO15 SCK, 3.3 V) = proportional electronic brake; the end of the pedal travel pulls a cable to **mechanical tire scrub pads** (spring-limited, can't lock the wheels). NC microswitch at the end of travel in series with the wheel e-stop (J11.1, GPIO34).
 - **Brake, published plans:** base = second Hall thumb throttle as a brake trigger on the left grip (J8, analog); load-cell pedal = optional upgrade.

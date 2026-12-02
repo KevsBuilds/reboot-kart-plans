@@ -23,10 +23,10 @@ static const int PIN_MODE       = 39;  // J11.2, momentary to GND
 static const int PIN_DIR        = 14;  // J11.3, fwd/rev toggle to GND
 static const int PIN_VBAT_SENSE = 36;  // 100k/5.6k divider
 
-// ---- Speed modes (Nov 30, 2026: hard cap 12 mph everywhere) ----
-static const float SPEED_MODES_MPH[] = { 4.0f, 7.0f, 12.0f };
+// ---- Speed modes (Dec 2: sport 10 (12 = later unlock only); gym max 7) ----
+static const float SPEED_MODES_MPH[] = { 4.0f, 7.0f, 10.0f };
 static const uint8_t NUM_SPEED_MODES = 3;
-static const float SPEED_CAP_MPH     = 12.0f;  // gym max 7.0f; sport outdoors only
+static const float SPEED_CAP_MPH     = 10.0f;  // Dec 2: sport 10 (12 = later unlock only); gym max 7
 
 // ---- Hoverboard bus ----
 static const uint8_t ID_LEFT         = 0;      // Gyroor master

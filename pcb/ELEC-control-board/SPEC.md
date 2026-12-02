@@ -217,7 +217,7 @@ Gen2.x fork `rekart-firmware`, branch `gyroor-ol20180703` (master 2.2.20.1, slav
 - **No overvoltage protection.** Nothing in the firmware reacts to high bus voltage. Check the bulk capacitor voltage rating on both boards (12S LiFePO4 full = 43.8 V), and limit regen braking on a full pack.
 - **Slave `ADC_BATTERY_VOLT` is uncalibrated** (library default; the master has its own value). Calibrate both boards against a meter at the item 8 bench test.
 - **Battery reading starts at a 3.6 V/cell guess** (43.2 V for 12S) and filters slowly toward the real value. The ESP32 ignores low-battery levels for the first 10 s after boot.
-- **Bus timeout 500 ms** (`LOST_CONNECTION_STOP_MILLIS`, `Inc/remoteUartBus.h`): after that the board soft-brakes (filter 14, tau ~1 s) and outputs go off below ~4 % PWM. `TIMEOUT_MS` 2000 does not apply in REMOTE_UARTBUS.
+- **Bus timeout 200 ms** (was 500; `LOST_CONNECTION_STOP_MILLIS`, `Inc/remoteUartBus.h`, rekart-firmware `7f8474b`, Dec 2): the ESP32 sends each board a frame every 50 ms, so 4 missed frames; after that the board soft-brakes (filter 14, tau ~1 s) and outputs go off below ~4 % PWM. `TIMEOUT_MS` 2000 does not apply in REMOTE_UARTBUS.
 - **Commands below 50 are treated as 0** (deadband on the board).
 - **Input filter tau ~64 ms** (FILTER_SHIFT 10 at 16 kHz). With no current limit, the ESP32 command ramp is the only limit on braking torque.
 - Board low-battery levels (12S): beep below 37.2 V, orange below 36.0 V, red below 34.8 V. `BATTERY_LOW_SHUTOFF` stays off; the ESP32 owns limp/stop.
