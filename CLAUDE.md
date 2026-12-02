@@ -4,7 +4,15 @@ Hoverboard-based electric go-kart: Reboot Engineering's PLTW senior capstone, **
 Motor boards run our fork of **Hoverboard-Firmware-Hack-Gen2.x** (UART bus mode), not ZS-X11H
 controllers. Project overview, safety rules and licenses: [README.md](README.md).
 
-## Latest changes (Dec 2, 2026)
+## Latest changes (Dec 2, steering)
+Decided in the project chat Dec 2. Details: [docs/steering.md](docs/steering.md).
+- **Front swivel casters kept** (5 in, McMaster 23355T52); steering = rear wheel speed difference (drive-by-wire). No steering without power (known limit).
+- **Curvature mix** in `esp32/controller`: AS5600 angle -> virtual 30 deg lock -> kappa = tan(delta) / wheelbase, limited to 0.40 g lateral (friction circle 0.35 g while slowing) with a max(v^2, 0.25) floor; applied after ramps/feedforward on `speedNow`; no pivot turns; car-like reverse.
+- **MPU6050 gyro yaw hold** (0x68, same I2C bus): optional, missing/bad = open-loop mix, **not a fault**. Planned on new **J14** (JST-XH 4, 3V3/GND/SDA/SCL) next to J9: Kevin to add before the Feb 15 order.
+- **AS5600 loss (no magnet, or no good read > 100 ms) = hard fault**: ramped stop at 0.30 g, kappa 0.
+- **To calibrate:** `STEER_CENTER_RAW` (+ `STEER_DIR`, `GYRO_SIGN`) on the Dec 13 bench; `YAW_KP` and drift at 4 / 7 mph before Feb 7; caster speed ladder sets the sport cap.
+
+## Latest changes (Dec 2, braking)
 Decided in the project chat Dec 2. Details: [docs/braking.md](docs/braking.md). Sim numbers below are estimates, not measurements.
 - **Braking patch** in `esp32/controller`: slowing is set in g (lift 0.10, pedal 0.08-0.30 proportional, low battery 0.10) and turned into a ramp step from the master voltage; speed feedforward (`BRAKE_LEAD_PER_G`) makes braking start at once; the load cell now sets brake strength.
 - **Faults are ramped** at 0.30 g (e-stop, end-of-travel switch, throttle/brake fault, link lost); nothing jumps to command 0. Throttle must still be released to re-arm.

@@ -10,6 +10,8 @@ Project site and build log: https://kevsbuilds.github.io/HoverboardKart/
 
 This is a student project, not a certified product. It's a vehicle with a lithium battery. Braking is regen from the motor boards plus mechanical tire scrub pads, and there is no braking if power is lost. If you build from these plans, you do so at your own risk. Wear a helmet, keep a spotter on the wireless kill switch, test at walking speed first, and never charge the battery unattended.
 
+Steering is drive-by-wire: the front wheels are free swivel casters and the ESP32 steers by changing the rear wheel speeds, so there is no steering if the controller or the motor boards lose power (a lost steering sensor makes the kart stop). See [docs/steering.md](docs/steering.md).
+
 ## What's in here
 
 | Folder | What goes in it | License |
