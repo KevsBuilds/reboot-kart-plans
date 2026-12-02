@@ -10,7 +10,7 @@ Two ways to build ReKart. Both use the same PCB, firmware and safety rules (kill
 | Steering | Steering wheel + AS5600 angle sensor (J9) |
 | Display | Small display or status LEDs (MSP3525 screen is optional) |
 | Obstacle sensing | None |
-| Lighting | None |
+| Lighting | Brake light recommended (J13 strip, ~$15-20) |
 | Frame | 1.5 in aluminum, or a cheaper tube you have tested (steel, 1-1.25 in) |
 | Salvage | Used steering, spindles, wheels and tires where possible |
 
@@ -21,7 +21,7 @@ Two ways to build ReKart. Both use the same PCB, firmware and safety rules (kill
 | Brake | One foot pedal: 150 kg load cell + HX711 (J8, load-cell build) for proportional electronic braking, with the end of travel pulling a cable to mechanical tire scrub pads |
 | Display | MSP3525 3.5 in IPS screen (J10) |
 | Obstacle sensing | Not in the first build (J12 left empty; TF-Luna dropped to save cost) |
-| Lighting | Addressable LED strip on its own fused buck (J13) |
+| Lighting | Brake/tail/reverse lights on the J13 strip, own fused buck ([lights.md](lights.md)) |
 
 ## Battery (not in either tier's price)
 Any 12S LiFePO4 pack, 43.8 V full charge, with a BMS rated for the load and a fuse at the pack end. Use the charger made for that pack. See the main README safety notes.
