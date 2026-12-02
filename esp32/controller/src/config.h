@@ -37,9 +37,31 @@ static const int16_t BUS_MAX_SPEED   = 1000;   // Gen2.x full scale
 // Bus units -> mph is NOT calibrated yet: throttle maps mode/cap onto BUS_MAX_SPEED, and the
 // overspeed governor (wheel km/h from the bus replies) is what actually holds each mode's cap.
 static const float KMH_PER_MPH       = 1.609344f;
-// Ramps copied from esp32/bench-keyboard (Nov 21 bench), applied once per 50 ms cycle.
+// Ramps, applied once per 50 ms cycle. RAMP_UP copied from esp32/bench-keyboard (Nov 21 bench).
 static const int16_t RAMP_UP         = 15;     // ~300 units/s
-static const int16_t RAMP_DOWN       = 30;     // ~600 units/s (braking, overspeed)
+static const float CMD_PERIOD_S      = 0.050f; // speedNow updates once per two frames
+
+// ---- Braking (Dec 2) ----
+// Slowing down is set as a deceleration in g and turned into a ramp step using the master's voltage.
+// Command 1000 = 100 % PWM ~ no-load wheel speed at the pack voltage (Kv ~16 rpm/V -> ~0.307 mph/V,
+// design-notes; estimate, check wheels-up on the Dec 13 bench). The Gyroor boards have no current
+// limit, so this ramp IS the braking-torque limit. All braking is regen (block commutation, complementary
+// PWM); near 0 it becomes shorted-winding braking.
+static const float MPH_PER_VOLT      = 0.307f; // no-load mph per pack volt at 100 % command (estimate)
+static const float LIFT_DECEL_G      = 0.10f;  // throttle released or reduced, overspeed governor, low battery
+static const float BRAKE_MIN_G       = 0.08f;  // brake just past BRAKE_OVERRIDE_THRESH
+static const float BRAKE_MAX_G       = 0.30f;  // full electronic brake. + scrub pads ~0.13 g = ~0.43 g; rear grip ~0.45 g
+static const float FAULT_DECEL_G     = 0.30f;  // e-stop / end-of-travel switch / sensor fault / link lost
+static const float VBAT_REGEN_SOFT_V = 42.0f;  // above this, scale braking down (full pack -> BMS trip risk)
+static const float VBAT_REGEN_HARD_V = 44.5f;
+static const float REGEN_SOFT_FLOOR  = 0.5f;   // never less than half the requested braking
+static const float VBAT_OV_FLAG_V    = 46.0f;  // flag in the log (board caps are 50 V)
+static const float VBAT_DEFAULT_V    = 41.4f;  // used for the ramp until the master's reading is valid
+// Feedforward for active braking (pedal or fault): command = wheel speed (in command units) minus a lead.
+// The lead sets the braking current: I = lead/1000 * V / R. Without it the motor lags a plain ramp by
+// ~0.5 s (~+10 ft from 12 mph). 950 units per g at 41.4 V assumes R ~0.40 ohm line-line, Ke 0.597 V*s/rad,
+// 320 lb kart + rider (estimates). Calibrate on the Feb 7 runs: measured decel / requested decel.
+static const float BRAKE_LEAD_PER_G  = 950.0f;
 static const float THR_ARM_MAX       = 0.05f;  // throttle must be released to arm / re-arm
 
 // ---- Throttle / Hall fault window (after 10k/12k divider) ----
