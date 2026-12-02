@@ -20,7 +20,7 @@
 // Protocol (Gen2.x REMOTE_UARTBUS, 19200 8N1):
 //   command 8 bytes:  '/', type 0, id, int16 speed (+-1000), uint8 wState, CRC16 (low byte first)
 //   reply  15 bytes:  0xCD 0xAB, id, int16 km/h x100, uint16 V x100, int16 A x100, int32 odom, CRC16
-//   CRC-16/XMODEM over everything before the CRC. Board failsafe: no frame for 500 ms -> soft brake.
+//   CRC-16/XMODEM over everything before the CRC. Board failsafe: no frame for 200 ms (was 500, Dec 2) -> soft brake.
 //   wState bits 64 (disable) and 128 (shut off) are never set here.
 
 #include <Arduino.h>
