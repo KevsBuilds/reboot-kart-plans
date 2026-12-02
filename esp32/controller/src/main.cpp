@@ -20,6 +20,9 @@
 //    Mix runs after ramps/feedforward on speedNow; no pivot turns (speedNow 0 -> both wheels 0).
 //    AS5600 fault (no magnet, or no good read > 100 ms, or never) = hard fault: ramped stop at
 //    FAULT_DECEL_G; on any hard fault kappa ramps from its last value (last good angle) to 0 in ~0.3 s.
+//  - Lights (Dec 2, docs/lights.md, J13 strip, display only): tail 20 % red always; brake 100 % red on the pedal or
+//    a commanded slow-down >= 0.13 g (off < 0.07 g, held >= 0.3 s; throttle lift 0.10 g and the governor stay dark);
+//    fault while moving = red 4 Hz flash; stopped + disarmed after a fault = 1 Hz pulse; reverse = 2 white center LEDs.
 //  - MPU6050 yaw-rate hold is optional: missing / bad read -> open-loop mix, logged, NOT a fault.
 // Not here yet: wireless kill switch, screen, LEDs.
 
@@ -27,6 +30,7 @@
 #include "config.h"
 #include "brake.h"
 #include "steering.h"
+#include "lights.h"
 
 HardwareSerial Bus(2);
 
@@ -153,6 +157,7 @@ void setup() {
   pinMode(PIN_DIR, INPUT);     // external 10k pull-up (R15) via R16
   brakeInit();
   sensorsInit();
+  lightsInit();
 
   Serial.printf("ReKart controller (BRAKE_INPUT=%s, cap %.0f mph). Disarmed.\n",
                 BRAKE_INPUT == BRAKE_INPUT_LOADCELL ? "LOADCELL" : "HALL", SPEED_CAP_MPH);
@@ -253,6 +258,17 @@ void loop() {
   static bool wasHardFault = false;
   static bool gOk = false;
 
+  {
+    LightsIn li;
+    li.fault = fault;
+    li.moving = speedNow != 0 || fabsf(fb[0].kmh) > 0.5f || fabsf(fb[1].kmh) > 0.5f;
+    li.armed = armed;
+    li.pedalBrake = braking;
+    li.slowG = (dropping || activeBrake) ? decelG : 0.0f;
+    li.reverse = dirSign < 0;
+    lightsUpdate(now, li);
+  }
+
   if (now - lastFrameMs >= FRAME_MS) {
     lastFrameMs = now;
     if (sendLeft) {  // update once per full cycle (both wheels)
@@ -305,10 +321,10 @@ void loop() {
   if (now - lastPrintMs >= 200) {
     lastPrintMs = now;
     Serial.printf("%s mode=%.0fmph thr=%.2f brk=%.2f dec=%.2fg cmd=%d | estop=%d thrF=%d brkF=%d link=%d "
-                  "vbat=%.1f pk=%.1f%s%s | km/h L%.1f R%.1f | st=%.0f k=%.3f yaw=%.2f/%.2f gyro=%d stF=%d L%d R%d\n",
+                  "vbat=%.1f pk=%.1f%s%s | km/h L%.1f R%.1f | st=%.0f k=%.3f yaw=%.2f/%.2f gyro=%d stF=%d lt=%c L%d R%d\n",
                   armed ? "ARMED" : "SAFE ", capMph, thr, brk, decelG, speedNow, estop, thrFault, brkFault,
                   !linkLost, vbat, vbatPeak, vbatPeak > VBAT_OV_FLAG_V ? " OV!" : "",
                   battStop ? " STOP" : battLimp ? " LIMP" : battWarn ? " LOW" : "",
-                  fb[0].kmh, fb[1].kmh, wheelDeg, kappa, yawTarget, yawMeas, gOk, stFault, cmdLeft, cmdRight);
+                  fb[0].kmh, fb[1].kmh, wheelDeg, kappa, yawTarget, yawMeas, gOk, stFault, lightsState(), cmdLeft, cmdRight);
   }
 }

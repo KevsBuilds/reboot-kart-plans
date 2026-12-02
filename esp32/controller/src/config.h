@@ -112,3 +112,19 @@ static const float GYRO_SIGN          = 1.0f;    // + = counter-clockwise from a
 static const uint32_t GYRO_CAL_MS     = 2000;    // bias averaging window (wheels stopped)
 static const float GYRO_CAL_SPREAD_DPS = 2.0f;   // window restarts if the kart is bumped
 static const uint8_t GYRO_MAX_FAILS   = 5;       // consecutive bad reads -> treat as missing, re-init each 1 s
+
+// ---- Lights (Dec 2): brake / tail / reverse on the J13 WS2812B strip, docs/lights.md ----
+// Display only. Worst-case current: 24 x 20 mA (red 255) + 2 white x 60 mA (REVERSE_BRIGHT 255) ~ 0.6 A,
+// well under the 1.5 A buck; brightness values below are the cap (255 = full).
+static const int PIN_LED_DATA          = 2;     // J13 via R19 470 ohm; GPIO2 is a strapping pin (unplug J13 if USB flashing fails)
+static const uint16_t NUM_LEDS         = 24;
+static const uint16_t REVERSE_LEDS     = 2;     // center LEDs turn white in reverse
+static const uint8_t TAIL_BRIGHT       = 51;    // ~20 % red whenever powered
+static const uint8_t BRAKE_BRIGHT      = 255;   // 100 % red
+static const uint8_t REVERSE_BRIGHT    = 200;   // white, per channel
+static const uint32_t LIGHTS_PERIOD_MS = 20;    // ~50 Hz
+static const float LIGHT_BRAKE_ON_G    = 0.13f; // commanded slow-down that lights the brake (lift 0.10 and governor stay dark)
+static const float LIGHT_BRAKE_OFF_G   = 0.07f; // hysteresis: off below this
+static const uint32_t LIGHT_BRAKE_HOLD_MS = 300; // stay lit at least this long once lit
+static const uint32_t LIGHT_FLASH_HZ   = 4;     // fault while moving
+static const uint32_t LIGHT_PULSE_MS   = 1000;  // stopped and disarmed after a fault
