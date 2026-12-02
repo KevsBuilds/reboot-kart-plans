@@ -82,3 +82,30 @@ static const float VBAT_WARN_V       = 37.2f;
 static const float VBAT_LIMP_V       = 36.0f;
 static const float VBAT_STOP_V       = 34.8f;
 static const uint32_t VBAT_IGNORE_MS = 10000;  // board's battery reading starts at a guess (SPEC)
+
+// ---- Steering (Dec 2): rear-wheel speed difference, front 5 in swivel casters ----
+// Rear-wheel-drive power-wheelchair layout: the ESP32 turns the steering-wheel angle into a path
+// curvature and splits the rear wheel speeds. No steering at all without the ESP32 and both boards.
+static const int PIN_I2C_SDA          = 21;      // J9.3 (AS5600) / J14.3 (MPU6050, planned)
+static const int PIN_I2C_SCL          = 22;      // J9.4 / J14.4
+static const uint32_t I2C_HZ          = 100000;
+static const uint16_t I2C_TIMEOUT_MS  = 5;
+static const uint32_t I2C_POLL_MS     = 10;      // AS5600 + MPU6050 read period
+static const float WHEELBASE_M        = 1.194f;  // 47 in, rear axle to caster pivots (ESTIMATE, CAD)
+static const float TRACK_M            = 0.744f;  // 29.3 in, rear wheel centers (ESTIMATE, CAD)
+static const float WHEEL_LOCK_DEG     = 90.0f;   // steering wheel hard stops +-90 deg
+static const float VIRTUAL_LOCK_DEG   = 30.0f;   // full lock acts like a 30 deg car front wheel
+static const float LAT_G_MAX          = 0.40f;   // lateral limit, steady speed / accelerating (ESTIMATE)
+static const float COMBINED_G_MAX     = 0.35f;   // friction circle while slowing: a_lat = sqrt(0.35^2 - decel^2)
+static const float V2_FLOOR           = 0.25f;   // (m/s)^2: kappa limit uses max(v^2, 0.25) so it can't blow up at 0
+static const uint16_t STEER_CENTER_RAW = 2048;   // PLACEHOLDER: AS5600 raw angle with the wheel straight (Dec 13 bench)
+static const float STEER_DIR          = 1.0f;    // + wheel angle must = turn left (right wheel faster); flip on the bench
+static const uint32_t STEER_TIMEOUT_MS = 100;    // no good AS5600 read -> steering fault (ramped stop)
+// Gyro yaw-rate hold (MPU6050, optional: missing or bad read -> open-loop mix, NOT a fault)
+static const float YAW_KP             = 0.5f;    // (m/s per side) per (rad/s) x 2/TRACK; tune at 4 / 7 mph before Feb 7
+static const float YAW_CORR_MAX       = 0.10f;   // correction clamp, fraction of |speedNow|
+static const float YAW_MIN_SPEED_MS   = 0.5f;    // hold only above this measured speed
+static const float GYRO_SIGN          = 1.0f;    // + = counter-clockwise from above (chip flat, face up); bench check
+static const uint32_t GYRO_CAL_MS     = 2000;    // bias averaging window (wheels stopped)
+static const float GYRO_CAL_SPREAD_DPS = 2.0f;   // window restarts if the kart is bumped
+static const uint8_t GYRO_MAX_FAILS   = 5;       // consecutive bad reads -> treat as missing, re-init each 1 s

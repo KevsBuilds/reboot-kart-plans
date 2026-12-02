@@ -13,11 +13,18 @@
 //  - Direction switch only takes effect at standstill.
 //  - Overspeed governor: either wheel above the mode cap (bus-reply km/h) ramps the command down.
 //  - Battery < 36.0 V: limp, mode forced to 4 mph.
-// Not here yet: AS5600 steering mix (+ braking-in-turn cut), wireless kill switch, screen, LEDs.
+//  - Steering (Dec 2, docs/steering.md): front swivel casters, steering = rear wheel speed difference.
+//    AS5600 wheel angle -> curvature kappa, limited by lateral grip (LAT_G_MAX, or the COMBINED_G_MAX
+//    friction circle while slowing) and the virtual 30 deg lock. Mix runs after ramps/feedforward on
+//    speedNow; no pivot turns (speedNow 0 -> both wheels 0). AS5600 fault (no magnet, or no good read
+//    > 100 ms, or never) = hard fault: ramped stop at FAULT_DECEL_G with kappa forced to 0.
+//  - MPU6050 yaw-rate hold is optional: missing / bad read -> open-loop mix, logged, NOT a fault.
+// Not here yet: wireless kill switch, screen, LEDs.
 
 #include <Arduino.h>
 #include "config.h"
 #include "brake.h"
+#include "steering.h"
 
 HardwareSerial Bus(2);
 
@@ -34,6 +41,7 @@ static uint32_t lastModeChangeMs = 0;
 static bool armed = false;
 static float dirSign = 1.0f;
 static int16_t speedNow = 0;
+static int16_t cmdLeft = 0, cmdRight = 0;  // after the steering mix, before invertRight
 static bool invertRight = true;  // motors are mirror-mounted (same as bench-keyboard)
 
 static uint16_t crc16(const uint8_t *data, size_t len) {
@@ -106,6 +114,27 @@ static int16_t stepForDecel(float g, float v) {
   return max<int16_t>(1, (int16_t)lroundf(unitsPerS * CMD_PERIOD_S));
 }
 
+// Steering mix: split speedNow into wheel commands for curvature kappa (1/m, + = left with STEER_DIR
+// set right) plus a yaw-hold correction (command units, + = more counter-clockwise).
+static void mixWheels(int16_t base, float kappa, float corrUnits, int16_t *l, int16_t *r) {
+  float b = (float)base;
+  float half = kappa * TRACK_M * 0.5f;
+  float lf = b * (1.0f - half);
+  float rf = b * (1.0f + half);
+  float cMax = YAW_CORR_MAX * fabsf(b);  // 0 at standstill
+  float c = isfinite(corrUnits) ? constrain(corrUnits, -cMax, cMax) : 0.0f;
+  rf += c;
+  lf -= c;
+  float peak = max(fabsf(lf), fabsf(rf));
+  if (peak > (float)BUS_MAX_SPEED) {  // keep the ratio, scale both down
+    float k = (float)BUS_MAX_SPEED / peak;
+    lf *= k;
+    rf *= k;
+  }
+  *l = (int16_t)constrain(lroundf(lf), -(long)BUS_MAX_SPEED, (long)BUS_MAX_SPEED);
+  *r = (int16_t)constrain(lroundf(rf), -(long)BUS_MAX_SPEED, (long)BUS_MAX_SPEED);
+}
+
 static int16_t rampToward(int16_t now, int16_t target, int16_t step) {
   if (target > now) return min<int16_t>(target, now + step);
   if (target < now) return max<int16_t>(target, now - step);
@@ -121,6 +150,7 @@ void setup() {
   pinMode(PIN_MODE, INPUT);    // external 10k pull-up (R14)
   pinMode(PIN_DIR, INPUT);     // external 10k pull-up (R15) via R16
   brakeInit();
+  sensorsInit();
 
   Serial.printf("ReKart controller (BRAKE_INPUT=%s, cap %.0f mph). Disarmed.\n",
                 BRAKE_INPUT == BRAKE_INPUT_LOADCELL ? "LOADCELL" : "HALL", SPEED_CAP_MPH);
@@ -148,6 +178,9 @@ void loop() {
   float brk = brakeReadNormalized(&brkFault);
   bool estop = (digitalRead(PIN_ESTOP) == HIGH);  // NC to GND: HIGH = pressed, end-of-travel, or cut
   bool linkLost = !linkUp(now);
+  bool wheelsStopped = !linkLost && speedNow == 0 && fabsf(fb[0].kmh) < 0.1f && fabsf(fb[1].kmh) < 0.1f;
+  sensorsPoll(now, wheelsStopped, !armed);
+  bool stFault = steerFault(now);
 
   float vbat = fb[ID_LEFT].volts;                  // log voltage from the master only (SPEC)
   bool vbatValid = !linkLost && now > VBAT_IGNORE_MS;
@@ -162,7 +195,7 @@ void loop() {
   if (vbatValid && vbat > vbatPeak) vbatPeak = vbat;
   float vRamp = (vbatValid && vbat > 20.0f) ? vbat : VBAT_DEFAULT_V;
 
-  bool hardFault = thrFault || brkFault || estop || linkLost;
+  bool hardFault = thrFault || brkFault || estop || linkLost || stFault;
   bool fault = hardFault || battStop;
   if (fault) {
     armed = false;
@@ -201,7 +234,29 @@ void loop() {
     int16_t mag = max<int16_t>(0, abs(speedNow) - downStep);
     target = (speedNow >= 0) ? mag : -mag;
   }
-  if (abs(target) < abs(speedNow) || (target > 0) != (speedNow > 0)) step = downStep;
+  bool dropping = abs(target) < abs(speedNow) || (target > 0) != (speedNow > 0);
+  if (dropping) step = downStep;
+
+  // Steering: wheel angle -> curvature, limited by grip at the measured speed.
+  float vMs = min(wheelMph * 0.44704f, 15.0f);  // m/s; clamp so a garbage reply can't do odd math
+  float wheelDeg = steerWheelDeg();
+  float kappa = tanf(wheelDeg / WHEEL_LOCK_DEG * VIRTUAL_LOCK_DEG * DEG_TO_RAD) / WHEELBASE_M;
+  bool slowing = activeBrake || dropping;
+  float aLatG = slowing ? sqrtf(max(0.0f, COMBINED_G_MAX * COMBINED_G_MAX - decelG * decelG)) : LAT_G_MAX;
+  float kMax = min(aLatG * 9.80665f / max(vMs * vMs, V2_FLOOR),
+                   tanf(VIRTUAL_LOCK_DEG * DEG_TO_RAD) / WHEELBASE_M);
+  kappa = hardFault ? 0.0f : constrain(kappa, -kMax, kMax);
+  // Gyro yaw-rate hold: target yaw = v * kappa (signed with the direction of travel, car-like reverse).
+  float vSigned = (speedNow < 0) ? -vMs : vMs;
+  float yawTarget = vSigned * kappa;
+  bool gOk = gyroOk();
+  float yawMeas = gOk ? gyroZRadS() : 0.0f;
+  float corrUnits = 0.0f;
+  if (gOk && !hardFault && vMs > YAW_MIN_SPEED_MS) {
+    float corrMs = YAW_KP * (yawTarget - yawMeas) * TRACK_M * 0.5f;  // m/s added right, taken left
+    float mphPerUnit = vRamp * MPH_PER_VOLT / (float)BUS_MAX_SPEED;   // same as stepForDecel()
+    corrUnits = corrMs / 0.44704f / mphPerUnit;                       // clamped in mixWheels()
+  }
 
   if (now - lastFrameMs >= FRAME_MS) {
     lastFrameMs = now;
@@ -217,9 +272,10 @@ void loop() {
         next = (speedNow > 0) ? mag : -mag;
       }
       speedNow = next;
+      mixWheels(speedNow, kappa, corrUnits, &cmdLeft, &cmdRight);  // both wheels from the same cycle
     }
-    int16_t right = invertRight ? -speedNow : speedNow;
-    if (sendLeft) sendSpeed(ID_LEFT, speedNow);
+    int16_t right = invertRight ? -cmdRight : cmdRight;
+    if (sendLeft) sendSpeed(ID_LEFT, cmdLeft);
     else sendSpeed(ID_RIGHT, right);
     sendLeft = !sendLeft;
   }
@@ -227,10 +283,10 @@ void loop() {
   if (now - lastPrintMs >= 200) {
     lastPrintMs = now;
     Serial.printf("%s mode=%.0fmph thr=%.2f brk=%.2f dec=%.2fg cmd=%d | estop=%d thrF=%d brkF=%d link=%d "
-                  "vbat=%.1f pk=%.1f%s%s | km/h L%.1f R%.1f\n",
+                  "vbat=%.1f pk=%.1f%s%s | km/h L%.1f R%.1f | st=%.0f k=%.3f yaw=%.2f/%.2f gyro=%d stF=%d L%d R%d\n",
                   armed ? "ARMED" : "SAFE ", capMph, thr, brk, decelG, speedNow, estop, thrFault, brkFault,
                   !linkLost, vbat, vbatPeak, vbatPeak > VBAT_OV_FLAG_V ? " OV!" : "",
                   battStop ? " STOP" : battLimp ? " LIMP" : battWarn ? " LOW" : "",
-                  fb[0].kmh, fb[1].kmh);
+                  fb[0].kmh, fb[1].kmh, wheelDeg, kappa, yawTarget, yawMeas, gOk, stFault, cmdLeft, cmdRight);
   }
 }
