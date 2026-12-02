@@ -96,7 +96,10 @@ static const float TRACK_M            = 0.744f;  // 29.3 in, rear wheel centers 
 static const float WHEEL_LOCK_DEG     = 90.0f;   // steering wheel hard stops +-90 deg
 static const float VIRTUAL_LOCK_DEG   = 30.0f;   // full lock acts like a 30 deg car front wheel
 static const float LAT_G_MAX          = 0.40f;   // lateral limit, steady speed / accelerating (ESTIMATE)
-static const float COMBINED_G_MAX     = 0.35f;   // friction circle while slowing: a_lat = sqrt(0.35^2 - decel^2)
+static const float COMBINED_G_MAX     = 0.35f;   // friction circle, pedal braking / hard fault only: a_lat = sqrt(0.35^2 - decel^2)
+static const float STEER_LIMIT_TAU_S  = 0.25f;   // kappa limit falls with this time constant (rises at once)
+static const float STEER_LIMIT_FALL   = CMD_PERIOD_S / STEER_LIMIT_TAU_S;  // 0.2 per 50 ms cycle
+static const float STEER_FAULT_SLEW_S = 0.3f;    // hard fault: kappa ramps from its last value to 0 in this time
 static const float V2_FLOOR           = 0.25f;   // (m/s)^2: kappa limit uses max(v^2, 0.25) so it can't blow up at 0
 static const uint16_t STEER_CENTER_RAW = 2048;   // PLACEHOLDER: AS5600 raw angle with the wheel straight (Dec 13 bench)
 static const float STEER_DIR          = 1.0f;    // + wheel angle must = turn left (right wheel faster); flip on the bench

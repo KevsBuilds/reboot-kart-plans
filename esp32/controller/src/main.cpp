@@ -15,9 +15,11 @@
 //  - Battery < 36.0 V: limp, mode forced to 4 mph.
 //  - Steering (Dec 2, docs/steering.md): front swivel casters, steering = rear wheel speed difference.
 //    AS5600 wheel angle -> curvature kappa, limited by lateral grip (LAT_G_MAX, or the COMBINED_G_MAX
-//    friction circle while slowing) and the virtual 30 deg lock. Mix runs after ramps/feedforward on
-//    speedNow; no pivot turns (speedNow 0 -> both wheels 0). AS5600 fault (no magnet, or no good read
-//    > 100 ms, or never) = hard fault: ramped stop at FAULT_DECEL_G with kappa forced to 0.
+//    friction circle only when braking with the pedal or in a hard fault) and the virtual 30 deg lock.
+//    The limit rises at once but falls with tau ~0.25 s, so braking mid-turn opens the turn smoothly.
+//    Mix runs after ramps/feedforward on speedNow; no pivot turns (speedNow 0 -> both wheels 0).
+//    AS5600 fault (no magnet, or no good read > 100 ms, or never) = hard fault: ramped stop at
+//    FAULT_DECEL_G; on any hard fault kappa ramps from its last value (last good angle) to 0 in ~0.3 s.
 //  - MPU6050 yaw-rate hold is optional: missing / bad read -> open-loop mix, logged, NOT a fault.
 // Not here yet: wireless kill switch, screen, LEDs.
 
@@ -238,25 +240,18 @@ void loop() {
   if (dropping) step = downStep;
 
   // Steering: wheel angle -> curvature, limited by grip at the measured speed.
+  // Friction circle only for real braking (pedal or hard fault); throttle lift and the governor use
+  // LAT_G_MAX, so the limit doesn't flip every time the target dips below speedNow.
   float vMs = min(wheelMph * 0.44704f, 15.0f);  // m/s; clamp so a garbage reply can't do odd math
-  float wheelDeg = steerWheelDeg();
-  float kappa = tanf(wheelDeg / WHEEL_LOCK_DEG * VIRTUAL_LOCK_DEG * DEG_TO_RAD) / WHEELBASE_M;
-  bool slowing = activeBrake || dropping;
-  float aLatG = slowing ? sqrtf(max(0.0f, COMBINED_G_MAX * COMBINED_G_MAX - decelG * decelG)) : LAT_G_MAX;
+  float wheelDeg = steerWheelDeg();             // last good angle (AS5600)
+  float kappaReq = tanf(wheelDeg / WHEEL_LOCK_DEG * VIRTUAL_LOCK_DEG * DEG_TO_RAD) / WHEELBASE_M;
+  float aLatG = activeBrake ? sqrtf(max(0.0f, COMBINED_G_MAX * COMBINED_G_MAX - decelG * decelG)) : LAT_G_MAX;
   float kMax = min(aLatG * 9.80665f / max(vMs * vMs, V2_FLOOR),
                    tanf(VIRTUAL_LOCK_DEG * DEG_TO_RAD) / WHEELBASE_M);
-  kappa = hardFault ? 0.0f : constrain(kappa, -kMax, kMax);
-  // Gyro yaw-rate hold: target yaw = v * kappa (signed with the direction of travel, car-like reverse).
-  float vSigned = (speedNow < 0) ? -vMs : vMs;
-  float yawTarget = vSigned * kappa;
-  bool gOk = gyroOk();
-  float yawMeas = gOk ? gyroZRadS() : 0.0f;
-  float corrUnits = 0.0f;
-  if (gOk && !hardFault && vMs > YAW_MIN_SPEED_MS) {
-    float corrMs = YAW_KP * (yawTarget - yawMeas) * TRACK_M * 0.5f;  // m/s added right, taken left
-    float mphPerUnit = vRamp * MPH_PER_VOLT / (float)BUS_MAX_SPEED;   // same as stepForDecel()
-    corrUnits = corrMs / 0.44704f / mphPerUnit;                       // clamped in mixWheels()
-  }
+  // Slewed state, updated once per 50 ms command cycle (below) so the time constants hold.
+  static float kMaxUsed = 0.0f, kappa = 0.0f, kappaFault0 = 0.0f, yawTarget = 0.0f, yawMeas = 0.0f;
+  static bool wasHardFault = false;
+  static bool gOk = false;
 
   if (now - lastFrameMs >= FRAME_MS) {
     lastFrameMs = now;
@@ -272,6 +267,33 @@ void loop() {
         next = (speedNow > 0) ? mag : -mag;
       }
       speedNow = next;
+
+      // Curvature limit: rises at once, falls with tau ~STEER_LIMIT_TAU_S (brake on mid-turn).
+      if (kMax >= kMaxUsed) kMaxUsed = kMax;
+      else kMaxUsed += (kMax - kMaxUsed) * STEER_LIMIT_FALL;
+      if (hardFault) {
+        // Ramp kappa from its last value (last good angle on a steering-sensor fault) to 0.
+        if (!wasHardFault) kappaFault0 = fabsf(kappa);
+        float dk = kappaFault0 * CMD_PERIOD_S / STEER_FAULT_SLEW_S;
+        kappa = (kappa > 0.0f) ? max(0.0f, kappa - dk) : min(0.0f, kappa + dk);
+      } else {
+        kappa = kappaReq;
+      }
+      wasHardFault = hardFault;
+      kappa = constrain(kappa, -kMaxUsed, kMaxUsed);
+
+      // Gyro yaw-rate hold: target yaw = v * kappa (signed with the direction of travel, car-like
+      // reverse). Off during hard-fault stops.
+      float vSigned = (speedNow < 0) ? -vMs : vMs;
+      yawTarget = vSigned * kappa;
+      gOk = gyroOk();
+      yawMeas = gOk ? gyroZRadS() : 0.0f;
+      float corrUnits = 0.0f;
+      if (gOk && !hardFault && vMs > YAW_MIN_SPEED_MS) {
+        float corrMs = YAW_KP * (yawTarget - yawMeas) * TRACK_M * 0.5f;  // m/s added right, taken left
+        float mphPerUnit = vRamp * MPH_PER_VOLT / (float)BUS_MAX_SPEED;   // same as stepForDecel()
+        corrUnits = corrMs / 0.44704f / mphPerUnit;                       // clamped in mixWheels()
+      }
       mixWheels(speedNow, kappa, corrUnits, &cmdLeft, &cmdRight);  // both wheels from the same cycle
     }
     int16_t right = invertRight ? -cmdRight : cmdRight;
