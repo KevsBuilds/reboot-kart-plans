@@ -1,6 +1,6 @@
-# ReKart plans
+# Reboot Kart plans
 
-**A go-kart built from a dead hoverboard.** Plans and code for ReKart, a drive-by-wire electric go-kart built from a used hoverboard for about $330 to $500 in parts for the base build (battery and charger not included: ours is donated; see [docs/parts-list.md](docs/parts-list.md)). Made by Reboot Engineering, four seniors at Bartlett High School (Illinois), for PLTW Capstone Honors, 2026–27.
+**A go-kart built from a dead hoverboard.** Plans and code for Reboot Kart, a drive-by-wire electric go-kart built from a used hoverboard for about $330 to $500 in parts for the base build (battery and charger not included: ours is donated; see [docs/parts-list.md](docs/parts-list.md)). Made by Reboot Engineering, four seniors at Bartlett High School (Illinois), for PLTW Capstone Honors, 2026–27.
 
 Project site and build log: https://kevsbuilds.github.io/HoverboardKart/
 

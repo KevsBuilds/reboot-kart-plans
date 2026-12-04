@@ -1,4 +1,6 @@
-# ReKart — notes for Claude
+# Reboot Kart — notes for Claude
+
+Product name changed from ReKart to **Reboot Kart** on Dec 3, 2026 (ReKart read aloud sounded like a slur). Repo, folder and file names keep the `rekart` slug.
 
 Hoverboard-based electric go-kart: Reboot Engineering's PLTW senior capstone, **due May 1, 2027**.
 Motor boards run our fork of **Hoverboard-Firmware-Hack-Gen2.x** (UART bus mode), not ZS-X11H

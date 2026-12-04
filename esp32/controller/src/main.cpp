@@ -1,4 +1,4 @@
-// ReKart main controller (ESP32, Freenove WROVER on ELEC-control-board).
+// Reboot Kart main controller (ESP32, Freenove WROVER on ELEC-control-board).
 // Build: pio run -e loadcell | -e hall  (compile only on the OptiPlex; flash on Kevin's PC).
 //
 // Safety rules in this file:
@@ -159,7 +159,7 @@ void setup() {
   sensorsInit();
   lightsInit();
 
-  Serial.printf("ReKart controller (BRAKE_INPUT=%s, cap %.0f mph). Disarmed.\n",
+  Serial.printf("Reboot Kart controller (BRAKE_INPUT=%s, cap %.0f mph). Disarmed.\n",
                 BRAKE_INPUT == BRAKE_INPUT_LOADCELL ? "LOADCELL" : "HALL", SPEED_CAP_MPH);
 }
 

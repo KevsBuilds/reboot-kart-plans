@@ -1,6 +1,6 @@
 # Build tiers
 
-Two ways to build ReKart. Both use the same PCB, firmware and safety rules (kill switch, brake overrides throttle, 10 mph cap). The $400 target is for the **base** tier and **does not include the battery** (our pack is donated). Prices are TBD until the parts list is finished.
+Two ways to build Reboot Kart. Both use the same PCB, firmware and safety rules (kill switch, brake overrides throttle, 10 mph cap). The $400 target is for the **base** tier and **does not include the battery** (our pack is donated). Prices are TBD until the parts list is finished.
 
 ## Base tier (cheapest)
 | System | Part |

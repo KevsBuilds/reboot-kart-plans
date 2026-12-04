@@ -1,4 +1,4 @@
-// ReKart bench test: drive both wheels from the laptop keyboard.
+// Reboot Kart bench test: drive both wheels from the laptop keyboard.
 //
 // Wiring (working bus from Nov 18, see hoverboard-specs):
 //   GPIO27 (TX) -> 1 k -> both boards' PA3
@@ -120,7 +120,7 @@ static int16_t rampToward(int16_t now, int16_t target) {
 }
 
 static void printHelp() {
-  Serial.println(F("\nReKart keyboard bench test"));
+  Serial.println(F("\nReboot Kart keyboard bench test"));
   Serial.println(F("  w/s speed +/-   a/d steer   c center   space smooth stop   x instant stop"));
   Serial.println(F("  f flip right wheel   ? help"));
   Serial.printf("  Bench caps: speed +-%d, steer +-%d (of 1000)\n\n", SPEED_LIMIT, STEER_LIMIT);

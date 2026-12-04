@@ -1,6 +1,6 @@
 # ELEC-control-board — spec (sheet 1: power + hoverboard bus; sheet 2: controls + sensors + screen)
 
-ReKart main controller carrier board. KiCad 10 (OptiPlex Flatpak or Windows). Sheet 1: power, battery sense, hoverboard bus. Sheet 2 (`controls.kicad_sch`): pedals, AS5600, screen, wheel controls, TF-Luna, LED strip.
+Reboot Kart main controller carrier board. KiCad 10 (OptiPlex Flatpak or Windows). Sheet 1: power, battery sense, hoverboard bus. Sheet 2 (`controls.kicad_sch`): pedals, AS5600, screen, wheel controls, TF-Luna, LED strip.
 Bus wiring copies the bench setup that passed on Nov 18/20 (`esp32/bench-keyboard`). Do not "improve" it.
 
 ## Rules
