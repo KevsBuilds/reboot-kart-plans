@@ -96,7 +96,7 @@ pio run -e genericGD32F103C8 -e genericGD32F130C8   # build only: never add -t u
 | Board | Env | Layout | Output |
 |---|---|---|---|
 | Master (Gyroor, GD32F103, bus id 0) | `genericGD32F103C8` | 2.2.20 sub 1 | `.pio/build/genericGD32F103C8/firmware.bin` |
-| Slave (HY-A02, GD32F130, bus id 1) | `genericGD32F130C8` | 2.1.28 sub 1 | `.pio/build/genericGD32F130C8/firmware.bin` |
+| Slave (Gyroor, GD32F130, bus id 1) | `genericGD32F130C8` | 2.1.20 sub 1 | `.pio/build/genericGD32F130C8/firmware.bin` |
 
 Layout per chip is chosen in `Inc/config.h`. Copy the `.bin` files to Kevin's PC for flashing.
 

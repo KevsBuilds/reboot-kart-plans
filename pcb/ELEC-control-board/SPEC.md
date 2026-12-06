@@ -212,7 +212,7 @@ Not on this board: wireless kill switch (remote + separate XIAO cut-off board at
 4. **Regen charge-current limit: not published, and there is no Bioenno contact, so it stays unknown.** Mitigation (firmware, Dec 2): every slow-down is a deceleration ramp, softened above 42 V (down to 50 % at 44.5 V) with sport locked out (cap 7). The ESP32 logs the peak master bus-reply voltage (`pk=`) and flags `OV!` above 46 V (50 V caps on the hoverboard boards). See docs/braking.md.
 
 ## Known firmware limits
-Gen2.x fork `rekart-firmware`, branch `gyroor-ol20180703` (master 2.2.20.1, slave HY-A02 2.1.28.1). Design around these:
+Gen2.x fork `rekart-firmware`, branch `gyroor-ol20180703` (master 2.2.20.1, slave Gyroor 2.1.20.1; was HY-A02 2.1.28.1 until firmware e31355c). Design around these:
 - **No DC current sensing or limit on either board.** Neither layout defines `CURRENT_DC`, so `DC_CUR_LIMIT` (15 A) never triggers and the bus reply's current is a fixed fake 0.42 A. The ESP32 must ignore it. An inline fuse on the battery lead is required.
 - **No overvoltage protection.** Nothing in the firmware reacts to high bus voltage. Check the bulk capacitor voltage rating on both boards (12S LiFePO4 full = 43.8 V), and limit regen braking on a full pack.
 - **Slave `ADC_BATTERY_VOLT` is uncalibrated** (library default; the master has its own value). Calibrate both boards against a meter at the item 8 bench test.
