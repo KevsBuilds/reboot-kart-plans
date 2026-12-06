@@ -14,7 +14,7 @@ Kevin approved in the project chat Dec 2 evening. Sim numbers are estimates.
 - **Steering limit smoothed** (`esp32/controller`): friction circle only for pedal braking / hard fault (not throttle lift or governor); kappa limit falls with tau 0.25 s; hard fault ramps kappa to 0 over 0.3 s from the last (good) value. [docs/steering.md](docs/steering.md).
 
 ## Latest changes (Dec 2, lights)
-- **Brake/tail/reverse lights** on the J13 WS2812B strip (`esp32/controller/src/lights.cpp`, display only): tail 20 %, brake at pedal or >= 0.13 g commanded (off < 0.07 g, hold 0.3 s; lift/governor dark), 4 Hz flash on a fault while moving, 1 Hz pulse when stopped + disarmed, 2 white LEDs in reverse. [docs/lights.md](docs/lights.md). Bench Dec 13.
+- **Brake/tail/reverse lights** on the J13 WS2812B strip (`esp32/controller/src/lights.cpp`, display only): tail 20 %, brake at pedal or >= 0.13 g commanded (off < 0.11 g, hold 0.3 s; lift/governor dark), 4 Hz flash on a fault while moving, 1 Hz pulse when stopped + disarmed, 2 white LEDs in reverse. [docs/lights.md](docs/lights.md). Bench Dec 13.
 
 ## Latest changes (Dec 2, steering)
 Decided in the project chat Dec 2. Details: [docs/steering.md](docs/steering.md).

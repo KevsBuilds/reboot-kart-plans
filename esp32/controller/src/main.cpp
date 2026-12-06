@@ -21,7 +21,7 @@
 //    AS5600 fault (no magnet, or no good read > 100 ms, or never) = hard fault: ramped stop at
 //    FAULT_DECEL_G; on any hard fault kappa ramps from its last value (last good angle) to 0 in ~0.3 s.
 //  - Lights (Dec 2, docs/lights.md, J13 strip, display only): tail 20 % red always; brake 100 % red on the pedal or
-//    a commanded slow-down >= 0.13 g (off < 0.07 g, held >= 0.3 s; throttle lift 0.10 g and the governor stay dark);
+//    a commanded slow-down >= 0.13 g (off < 0.11 g, held >= 0.3 s; throttle lift 0.10 g and the governor stay dark);
 //    fault while moving = red 4 Hz flash; stopped + disarmed after a fault = 1 Hz pulse; reverse = 2 white center LEDs.
 //  - MPU6050 yaw-rate hold is optional: missing / bad read -> open-loop mix, logged, NOT a fault.
 // Not here yet: wireless kill switch, screen, LEDs.

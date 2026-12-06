@@ -22,7 +22,7 @@ void lightsUpdate(uint32_t now, const LightsIn &in) {
 
   // Brake light: on at >= LIGHT_BRAKE_ON_G (or pedal), off below LIGHT_BRAKE_OFF_G, held >= LIGHT_BRAKE_HOLD_MS.
   bool want = in.pedalBrake || in.slowG >= LIGHT_BRAKE_ON_G;
-  bool keep = in.slowG >= LIGHT_BRAKE_OFF_G;
+  bool keep = in.pedalBrake || in.slowG >= LIGHT_BRAKE_OFF_G;
   if (!brakeOn && want) {
     brakeOn = true;
     brakeSinceMs = now;

@@ -16,14 +16,14 @@ Teacher requirement, approved in the project chat Dec 2. The lights only **repor
 |---|---|---|---|---|
 | 1 | Fault, moving | any hard fault (e-stop, end-of-travel, sensor, link lost, battery stop) while wheels turn or a command is non-zero | red flash 4 Hz | `F` |
 | 2 | Fault, stopped | fault active and stopped, or disarmed after a fault until re-armed | red pulse ~1 Hz | `P` |
-| 3 | Brake | pedal above `BRAKE_OVERRIDE_THRESH`, or commanded slow-down >= 0.13 g; off below 0.07 g; lit >= 0.3 s | red 100 % | `B` |
+| 3 | Brake | pedal above `BRAKE_OVERRIDE_THRESH`, or commanded slow-down >= 0.13 g; off below 0.11 g (and pedal released); lit >= 0.3 s | red 100 % | `B` |
 | 4 | Tail | powered | red ~20 % | `T` |
 | + | Reverse | direction switch = reverse and (moving or armed) | center 2 LEDs white, on top of any state | n/a |
 
 Wireless kill switch: not built yet; when it is, it joins the fault row.
 
-## Why 0.13 g on / 0.07 g off
-Regen braking has no brake-pedal switch, so the light follows the deceleration the controller commands, like the rule for cars with regen (light on at about 0.13 g). Throttle lift (`LIFT_DECEL_G` 0.10 g) and the overspeed governor sit in the dead band between 0.07 and 0.13 g, so they stay dark. The pedal always lights it. The 0.3 s hold stops flicker when the command wobbles around the threshold.
+## Why 0.13 g on / 0.11 g off
+Regen braking has no brake-pedal switch, so the light follows the deceleration the controller commands, like the rule for cars with regen (light on at about 0.13 g). Throttle lift (`LIFT_DECEL_G` 0.10 g) and the overspeed governor (0.10 g) sit just below the 0.11 g off threshold, so they stay dark and, after braking, never hold the light on (Dec 5: off was 0.07 g, which kept it lit through the whole lift-off slowdown). The pedal always lights it. The 0.3 s hold stops flicker when the command wobbles around the threshold.
 
 ## Bench test (Dec 13, wheels up)
 1. Power on: tail (20 % red) on.
