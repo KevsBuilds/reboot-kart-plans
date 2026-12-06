@@ -24,7 +24,7 @@ Parts with no reasonable THT option: none. R, C (ceramic + electrolytic), 1N4007
   - `J1, J2`: `Connector_PinSocket_2.54mm:PinSocket_1x20_P2.54mm_Vertical` (25.4 mm center-to-center spacing).
   - `J3` (`BATT_IN`, 43.8 V): `TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal` — wire a short XT60-M pigtail with strain relief into `J3` (avoids PCB pad rip-out when unplugging a tight XT60 and keeps `J3.1`/`J3.2` schematic polarity intact).
   - `J4` (`BUCK_60V_5V`): `TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-4-5.08_1x04_P5.08mm_Horizontal` — kept distinct from the five 4-pin JST-XH logic ports (`J5, J6, J8, J9, J12`) so 43.8 V `+BATT` cannot be misplugged into a logic header.
-  - `J5, J6, J8, J9, J12` (4-pin): `Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical`.
+  - `J5, J6, J8, J9, J12, J14` (4-pin): `Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical`.
   - `J7` (3-pin): `Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical`.
   - `J10` (`LCD_MSP3525`): `Connector_PinHeader_2.54mm:PinHeader_1x14_P2.54mm_Vertical`.
   - `J11` (`WHEEL_CTRL`, 6-pin): `Connector_JST:JST_XH_B6B-XH-A_1x06_P2.50mm_Vertical`.
@@ -137,6 +137,7 @@ Same rules as sheet 1: label-based, short stubs, ERC 0. TBD items are marked; do
 | J7 | Connector_Generic:Conn_01x03 | PEDAL_THR (JST-XH 3) |
 | J8 | Connector_Generic:Conn_01x04 | PEDAL_BRK (JST-XH 4, HX711) |
 | J9 | Connector_Generic:Conn_01x04 | AS5600 (JST-XH 4) |
+| J14 | Connector_Generic:Conn_01x04 | MPU6050 (JST-XH 4) |
 | J10 | Connector_Generic:Conn_01x14 | LCD_MSP3525 (1x14, 2.54 mm, module pin order) |
 | J11 | Connector_Generic:Conn_01x06 | WHEEL_CTRL (JST-XH 6) |
 | J12 | Connector_Generic:Conn_01x04 | TF_LUNA (JST-XH 4) |
@@ -172,10 +173,10 @@ Pedals (throttle = Hall, 5 V in, cables 30-50 cm; brake = 150 kg load cell + HX7
 - J8 (brake dual-build): 1 = J8_V, 2 = GND, 3 = BRK_SIG, 4 = BRK_SCK (GPIO15). JP4 (J8_VCC_SEL): 1 = +3V3, 2 = J8_V, 3 = +5V (default 1-2 = 3V3 for HX711; 2-3 = 5V for Hall). BRK_SIG -> R7 (10k) -> BRK_IN -> GPIO33 (always fitted). R8 (12k) BRK_IN -> GND and C5 (100n) BRK_IN -> GND (DNP for load cell; fitted for Hall). Firmware enables INPUT_PULLUP on BRK_IN in LOADCELL mode and treats HX711 ready timeout (> 100 ms) as a brake fault -> stop.
 
 Steering (AS5600 breakout on the column; cable ~30 cm, keep the 4.7k pull-ups; I2C 100 kHz)
-- J9: 1 = +3V3, 2 = GND, 3 = I2C_SDA (GPIO21), 4 = I2C_SCL (GPIO22).
+- J9, J14: 1 = +3V3, 2 = GND, 3 = I2C_SDA (GPIO21), 4 = I2C_SCL (GPIO22).
 - +3V3 -> JP2 -> I2C_PU; R9 (4.7k) I2C_PU -> I2C_SDA; R10 (4.7k) I2C_PU -> I2C_SCL. Pull JP2 if the breakout already has pull-ups.
 - **Dec 2: the I2C bus now carries two devices:** AS5600 (0x36, steering angle, on the column via J9) and MPU6050 (0x68, yaw-rate gyro for the steering hold). Yaw rate is the same anywhere on the rigid frame, so the MPU6050 sits in the electronics box, flat (chip face up), on the kart centerline. It is optional in firmware (missing = open-loop steering, not a fault); a dead AS5600 is a fault (ramped stop). Pull-ups: R9/R10 4.7k plus 4.7k on each breakout (GY-521 has them) is ~1.6k in parallel, still under the 3 mA I2C sink limit at 3.3 V; pull JP2 if the measured SDA/SCL-to-3V3 resistance is lower than ~1.1k. Details: [docs/steering.md](../../docs/steering.md).
-- **Open item for Kevin before the Feb 15 order:** add **J14, 4-pin JST-XH (1 = +3V3, 2 = GND, 3 = I2C_SDA, 4 = I2C_SCL)** next to J9 for the MPU6050, same pinout and footprint as J9 (`JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical`). No new ESP32 pins. Not in the schematic yet.
+- **J14 added to the schematic (Dec 5):** 4-pin JST-XH for the MPU6050 on `controls.kicad_sch`, below J9 (1 = +3V3, 2 = GND, 3 = I2C_SDA, 4 = I2C_SCL; footprint `JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical`, same as J9). No new ESP32 pins. **Still open for Kevin before the Feb 15 order:** in KiCad PCB editor use Update PCB from Schematic (F8), place and route J14 next to J9, then re-run `pcb/check.sh` (DRC parity currently reports `Missing footprint J14`).
 
 Screen (decided: LCDwiki MSP3525, 3.5 in IPS ST7796S SPI, no touch, microSD; cable < 40 cm, SPI <= 20 MHz)
 - J10 (MSP3525 order): 1 = LCD_VCC, 2 = GND, 3 = LCD_CS (GPIO5), 4 = LCD_RST, 5 = LCD_DC (GPIO4), 6 = SPI_MOSI (GPIO23), 7 = SPI_SCK (GPIO18), 8 = LCD_BL (LED), 9 = SPI_MISO (GPIO19), 10-13 = touch pins, no-connect flags, 14 = SD_CS (GPIO25).
