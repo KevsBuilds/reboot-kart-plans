@@ -41,7 +41,7 @@ Decided in the Claude project chat on Nov 30, 2026. Anything older that disagree
 - **J8 dual build: schematic + PCB DONE (Nov 30).** J8 1 = J8_V, 2 = GND, 3 = BRK_SIG, 4 = BRK_SCK/GPIO15; **JP4** (1-2 +3V3 default/load cell, 2-3 +5V/Hall), **R7 10k** BRK_SIG -> BRK_IN -> GPIO33 (always fitted), **R8 12k** + **C5 100n** BRK_IN -> GND (Hall build only, DNP for load cell). 47 THT parts routed, `pcb/check.sh` passes (ERC 0, DRC 0, 0 unconnected, 0 schematic parity), `tools/check_netlist.py` passes.
 - **Firmware: `esp32/controller/` DONE (compile only).** `pio run -e loadcell` / `-e hall` sets `BRAKE_INPUT`. Hall: no INPUT_PULLUP on GPIO33, window 0.30-2.45 V; load cell: not ready > 100 ms -> stop. Only one brake input at a time. Calibration values (throttle/brake ranges, HX711 full scale, bus units vs mph) are placeholders until the Dec 13 bench.
 - **Kept:** GPIO2 = LED strip data (drop the port if USB flashing fails with J13 plugged in). No new ESP32.
-- **Bench test before the order (Dec 13):** bus with BAT43 + 4.7k (Nov 21 pass was 1N4148 + 10k), throttle window, load cell timeout, Hall trigger build, end-of-travel switch, LED port + flashing.
+- **Bench test before the order (Dec 13): full sheet in [docs/bench-dec13.md](docs/bench-dec13.md).** bus with BAT43 + 4.7k (Nov 21 pass was 1N4148 + 10k), throttle window, load cell timeout, Hall trigger build, end-of-travel switch, LED port + flashing.
 
 ## Repo map
 | Dir | What |
