@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate ELEC-dump-circuit.kicad_sch + BOM.csv from the parts/nets table below.
 
-One-shot generator (Dec 7, 2026; rev B Dec 8 after the Gemini review, see SPEC 13). Every pin gets a short wire stub and a net label, so
+One-shot generator (Dec 7, 2026; rev B Dec 8 after the Gemini review, rev B2 Dec 8 second review + cost cuts; see SPEC 13). Every pin gets a short wire stub and a net label, so
 connectivity is exact and ERC-checkable; the drawing is grouped by function, not routed.
 Once Kevin edits the schematic in KiCad, the .kicad_sch is the source of truth and this
 script must not be re-run over it.
@@ -128,7 +128,7 @@ CFILM100 = "Capacitor_THT:C_Rect_L7.2mm_W5.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
 TO92 = "Package_TO_SOT_THT:TO-92_Inline"
 DIP8 = "Package_DIP:DIP-8_W7.62mm"
 LUG = "MountingHole:MountingHole_4.3mm_M4_ISO7380_Pad_TopBottom"
-TP = "TestPoint:TestPoint_Keystone_5000-5004_Miniature"
+TP = "TestPoint:TestPoint_Loop_D2.50mm_Drill1.0mm"
 D35 = "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal"
 D41 = "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
 D201 = "Diode_THT:D_DO-201AD_P15.24mm_Horizontal"
@@ -241,8 +241,8 @@ block("3. OVERVOLTAGE COMPARATOR (ON 43.47 V / OFF 41.60 V, Kelvin sense) + UVLO
       ["R7","R34","J6","R8","R9","C8","R10","JP1","SW1","R11","U3","R12","C9","R13","R14","R15","R16","R17","Q3","Q4"])
 
 # --- 4. Gate driver ---
-part("U4", "Driver_FET:TC4422", "TC4422VPA", DIP8, {"1": "+12V", "8": "+12V", "2": "DUMP_CMD", "3": None, "4": "GND", "5": "GND", "6": "DRV_SW", "7": "DRV_SW"},
-     mpn="TC4422VPA", dk="TC4422VPA-ND", price="4.60", note="9 A low-side driver, non-inverting")
+part("U4", "Driver_FET:TC4422", "MCP1407-E/P", DIP8, {"1": "+12V", "8": "+12V", "2": "DUMP_CMD", "3": None, "4": "GND", "5": "GND", "6": "DRV_SW", "7": "DRV_SW"},
+     mpn="MCP1407-E/P", dk="MCP1407-E/P-ND", price="1.70", note="6 A non-inverting driver; PDIP pinout = TC4422 (TC4422 symbol); machined-pin socket")
 part("C10", "Device:C_Polarized", "10u 25V", "Capacitor_THT:CP_Radial_D5.0mm_P2.00mm", {"1": "+12V", "2": "GND"}, mpn="EEU-FR1E100", dk="P10372-ND", price="0.30")
 part("C11", "Device:C", "1u 50V", "Capacitor_THT:C_Disc_D7.5mm_W5.0mm_P5.00mm", {"1": "+12V", "2": "GND"}, mpn="FG28X7R1H105KRT06", dk="445-173276-1-ND", price="0.40",
      note="right at U4 pins 1/8 - 4/5")
@@ -255,7 +255,8 @@ part("D13", "Device:D_Zener", "1N4745A 16V", D41, {"1": "G_SW", "2": "MID"}, mpn
 block("4. GATE DRIVER (Q1)", ["U4","C10","C11","R18","R19","D13"])
 
 # --- 5. Flow detect + 3 s latch ---
-part("R20", "Device:R", "100k", R0207, {"1": "SW_D", "2": "FLOW_B"}, mpn="MFR-25FBF52-100K", dk="13-MFR-25FBF52-100KCT-ND", price="0.10")
+part("R20", "Device:R", "15k 1/2W", R0309, {"1": "SW_D", "2": "FLOW_B"}, mpn="MFR-50FRF52-15K", dk="13-MFR-50FRF52-15KCT-ND", price="0.10",
+     note="Q5 on above SW_D ~1.6 V: FLOW is low before Vcc exists, so C12 is never pre-charged on power-up (SPEC 6); 0.13 W at 43.8 V")
 part("R21", "Device:R", "10k", R0207, {"1": "FLOW_B", "2": "GND"}, mpn="MFR-25FBF52-10K", dk="13-MFR-25FBF52-10KCT-ND", price="0.10")
 part("Q5", "Transistor_BJT:2N3904", "2N3904", TO92, {"1": "GND", "2": "FLOW_B", "3": "FLOW"}, mpn="2N3904BU", dk="2N3904FS-ND", price="0.20",
      note="SW_D high (no current) -> FLOW low; SW_D low (current flowing) -> FLOW high")
@@ -295,35 +296,27 @@ block("5. CURRENT-FLOW DETECT + THERMAL-MODEL LATCH (fast heat / slow cool; Q2 O
 # --- 6. Indicators + optional status ---
 part("Q6", "Transistor_FET:2N7000", "2N7000", TO92, {"1": "GND", "2": "FLOW", "3": "ACT_N"}, mpn="2N7000", dk="2N7000FS-ND", price="0.40")
 part("R27", "Device:R", "1.8k", R0207, {"1": "+12V", "2": "ACT_LED"}, mpn="MFR-25FBF52-1K8", dk="13-MFR-25FBF52-1K8CT-ND", price="0.10")
-part("D8", "Device:LED", "YEL DUMP", "LED_THT:LED_D5.0mm", {"2": "ACT_LED", "1": "ACT_K"}, mpn="WP7113YD", dk="", price="0.30",
+part("D8", "Device:LED", "YEL DUMP", "LED_THT:LED_D5.0mm", {"2": "ACT_LED", "1": "ACT_N"}, mpn="WP7113YD", dk="", price="0.30",
      note="lit = current is flowing in RL")
-part("U6", "Isolator:PC817", "PC817 (optional)", "Package_DIP:DIP-4_W7.62mm", {"1": "ACT_K", "2": "ACT_N", "3": "ESP_GND", "4": "DUMP_ACTIVE"},
-     mpn="PC817X2NSZ9F", dk="PC817X2NSZ9F-ND", price="0.29", note="OPTIONAL: DUMP_ACTIVE to ESP32 (active low)")
-part("R28", "Device:R", "0R (only if U6 not fitted)", R0207, {"1": "ACT_K", "2": "ACT_N"}, mpn="wire link", note="fit ONLY when U6 is not fitted", dnp=True)
 part("R29", "Device:R", "1.8k", R0207, {"1": "+12V", "2": "LAT_LED"}, mpn="MFR-25FBF52-1K8", dk="13-MFR-25FBF52-1K8CT-ND", price="0.10")
-part("D9", "Device:LED", "RED LATCHED", "LED_THT:LED_D5.0mm", {"2": "LAT_LED", "1": "LAT_K"}, mpn="WP7113ID", dk="", price="0.30",
+part("D9", "Device:LED", "RED LATCHED", "LED_THT:LED_D5.0mm", {"2": "LAT_LED", "1": "LATCH_N"}, mpn="WP7113ID", dk="", price="0.30",
      note="lit = enable FET latched OFF: dump disabled until power cycle")
 part("R35", "Device:R", "1.8k", R0207, {"1": "+12V", "2": "DASH_A"}, mpn="MFR-25FBF52-1K8", dk="13-MFR-25FBF52-1K8CT-ND", price="0.10",
      note="series R for the dash LED, ON THE BOARD so a shorted dash wire is current-limited")
-part("J7", "Connector_Generic:Conn_01x02", "DASH LATCHED LED", "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical", {"1": "DASH_A", "2": "LATCH_N"},
+part("J7", "Connector_Generic:Conn_01x02", "DASH LATCHED LED", "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical", {"1": "DASH_A", "2": "DASH_K"},
      mpn="B2B-XH-A", dk="455-2247-ND", price="0.20", note="2-wire to the red dash LED (1 = anode, 2 = cathode); lit = LATCHED")
-part("U7", "Isolator:PC817", "PC817 (optional)", "Package_DIP:DIP-4_W7.62mm", {"1": "LAT_K", "2": "LATCH_N", "3": "ESP_GND", "4": "DUMP_LATCHED"},
-     mpn="PC817X2NSZ9F", dk="PC817X2NSZ9F-ND", price="0.29", note="OPTIONAL: DUMP_LATCHED to ESP32 (active low)")
-part("R30", "Device:R", "0R (only if U7 not fitted)", R0207, {"1": "LAT_K", "2": "LATCH_N"}, mpn="wire link", note="fit ONLY when U7 is not fitted", dnp=True)
-part("J5", "Connector_Generic:Conn_01x03", "STATUS (optional)", "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
-     {"1": "DUMP_ACTIVE", "2": "DUMP_LATCHED", "3": "ESP_GND"}, mpn="B3B-XH-A", dk="455-2248-ND", price="0.20",
-     note="OPTIONAL: to ESP32 (no free GPIO yet); pull-ups to 3V3 on the ESP32 side")
-block("6. INDICATORS + OPTIONAL OPTO STATUS (ESP32 side isolated: ESP_GND)", ["Q6","R27","D8","U6","R28","R29","D9","R35","J7","U7","R30","J5"])
+part("R36", "Device:R", "470R", R0207, {"1": "DASH_K", "2": "LATCH_N"}, mpn="MFR-25FBF52-470R", dk="13-MFR-25FBF52-470RCT-ND", price="0.10",
+     note="ESD/fault series R between the dash wire and U5 DIS (pin 7)")
+block("6. INDICATORS (board LEDs + dash LATCHED LED on J7)", ["Q6","R27","D8","R29","D9","R35","J7","R36"])
 
 # --- 7. Test points + flags ---
 tps = [("TP1","+BUS"),("TP2","GND"),("TP3","SENSE"),("TP4","VREF"),("TP5","G_SW"),("TP6","G_EN"),("TP7","SW_D"),
        ("TP8","FLOW"),("TP9","TIMER"),("TP10","+12V"),("TP11","DUMP_CMD"),("TP12","GND"),("TP13","UV")]
 for r, n in tps:
-    part(r, "Connector:TestPoint", n, TP, {"1": n}, mpn="5000 (red) / 5001 (GND, black)",
-         dk="36-5001-ND" if n == "GND" else "36-5000-ND", price="0.27")
-for i, n in enumerate(["+BUS", "GND", "VIN_REG", "VREF", "ESP_GND"]):
+    part(r, "Connector:TestPoint", n, TP, {"1": n}, mpn="wire loop (tinned Cu, shop stock)", note="bare-wire loop, label with tape")
+for i, n in enumerate(["+BUS", "GND", "VIN_REG", "VREF"]):
     part(f"#FLG0{i+1}", "power:PWR_FLAG", "PWR_FLAG", "", {"1": n}, on_board=False, in_bom=False)
-block("7. TEST POINTS (scope: TP2/TP12 = GND)", [r for r, _ in tps] + [f"#FLG0{i+1}" for i in range(5)])
+block("7. TEST POINTS = wire loops (scope: TP2/TP12 = GND)", [r for r, _ in tps] + [f"#FLG0{i+1}" for i in range(4)])
 
 # ---------- schematic emit ----------
 used = {}   # lib_id -> flattened tree
@@ -436,21 +429,23 @@ with open(os.path.join(HERE, NAME + ".kicad_sch"), "w") as f:
 # ---------- BOM ----------
 # DigiKey PNs seen on a DigiKey listing in the Dec 7 2026 search; all others follow DigiKey's
 # usual pattern or are blank and must be checked in the cart before ordering.
-SEEN = {"IRFP4110PBFXKMA1", "TL783CKCSE3", "LM2903P", "TC4422VPA", "MBRF20100CTG",
+SEEN = {"IRFP4110PBFXKMA1", "TL783CKCSE3", "LM2903P", "MBRF20100CTG",
         "1.5KE16A (Littelfuse)", "R82DC4100DQ60J", "36-5000-ND", "36-5001-ND", "1N3595 (onsemi)"}
-MECH = [  # (qty, item, mpn, digikey, unit_usd, note)
-    (1, "Heatsink for Q1, Q2, D1", "extrusion >= 100x60x25 mm, <= 2.5 C/W", "", "12.00", "FLOATS on nylon standoffs: touches nothing but the pads; drill M3 x3, deburr"),
+MECH = [  # (qty, item, mpn, digikey, unit_usd, note); "0.00" = salvaged / shop stock
+    (1, "Heatsink for Q1, Q2, D1 (salvaged/shop stock)", "finned Al extrusion >= 100x60x25 mm, base >= 3 mm, <= 2.5 C/W", "", "0.00", "mounting face flat: no light under a steel rule across the 3 TO-247 spots; deburr; FLOATS on nylon standoffs"),
     (2, "TO-247 insulator, Sil-Pad K-10 (polyimide, 0.006 in)", "SPK10-0.006-00-104 (Bergquist/Henkel)", "", "1.50", "6000 VAC breakdown, cut-through resistant (replaces SP400-0.007, 4500 VAC silicone)"),
     (2, "Shoulder washer, M3/#4 nylon, TO-247", "Bivar SW-187-145 or equal", "", "0.30", "plus M3 screw/nut/washer each"),
     (4, "Nylon standoff M3 x 10 mm + nylon screws", "nylon 6/6 hex standoff", "", "0.30", "mount the FET heatsink; sink-frame > 10 MOhm (SPEC 11 step 0)"),
     (1, "Barrier terminal block TB1, 4-pos, cover", "Amphenol Anytek YK9010423000G (65 A, 600 V)", "", "6.00", "J1-J4; captive plate takes 6-10 AWG or 12 AWG in forks/ferrules"),
-    (1, "DIP-8 socket for U4", "turned-pin DIP-8", "", "0.50", "U4 is pulled for bench step 7"),
+    (1, "DIP-8 socket for U4, machined pin", "Mill-Max 110-43-308-41-001000 or equal", "", "1.50", "U4 is pulled for bench step 7; machined (turned) pins keep contact under vibration"),
     (1, "TO-220 clip-on heatsink for U1", "~20-25 C/W clip-on", "", "1.00", "U1 tab = +12V: heatsink must not touch anything else"),
     (1, "Dash LED, red 5 mm + panel clip + XH-2 housing/crimps", "WP7113SRD + chrome panel clip", "", "2.00", "on J7 via ~1.5 m twisted 22 AWG; dash, rider's eyeline"),
-    (1, "Conformal coat (silicone)", "MG Chemicals 422B or equal", "", "", "TIMER node after IPA wash (SPEC 10a); already in the shop?"),
-    (1, "Resistor heatsink plate + vented metal cage", "Al plate ~300x200x3 mm (separate, not the battery tray) + thermal compound", "", "15.00", "RL1-RL4 mount here; timer slow end tuned to 4 x 50 W (SPEC 6)"),
-    (2, "12 AWG silicone wire, red/black", "", "", "", "J1/J2 to the motor-board caps (twisted, as short as possible), J3/J4 to RL (twisted)"),
-    (1, "Kelvin sense wire, 20 AWG", "", "", "", "J6 to the motor-board bulk-cap + terminal"),
+    (1, "Conformal coat (silicone, shop stock)", "MG Chemicals 422B or equal", "", "0.00", "TIMER node after IPA wash (SPEC 10a)"),
+    (1, "Resistor plate (salvaged/shop stock)", "Al (1100/5052/6061) >= 300x200 mm (60,000 mm2), >= 3 mm thick", "", "0.00", "flat <= 0.1 mm under each resistor (steel rule + feeler); clean, thermal compound; not the battery tray"),
+    (1, "Resistor cage (salvaged/shop stock)", "steel or Al perforated/expanded mesh, openings <= 6 mm", "", "0.00", ">= 10 mm air gap to resistor bodies, no plastic, vented top and sides"),
+    (2, "12 AWG silicone wire, red/black (shop stock)", ">= 150 C insulation (>= 200 C within 5 cm of RL)", "", "0.00", "J1/J2 to the motor-board caps (twisted, short), J3/J4 to RL (twisted)"),
+    (1, "Forks/ring lugs 12-10 AWG + crimps (shop stock)", "tin-plated Cu, ratchet-crimped, heat-shrunk", "", "0.00", "TB1 and RL tags; pull-test each crimp"),
+    (1, "Kelvin sense wire, 20 AWG (shop stock)", "", "", "0.00", "J6 to the motor-board bulk-cap + terminal"),
 ]
 
 rows = {}

@@ -1,12 +1,12 @@
 # ELEC-dump-circuit — regen dump (brake chopper) spec
 
 **SAFETY-CRITICAL. Design only: not built, not bench-tested. Rev B (Dec 8, 2026) = rev A (Dec 7, approved:
-current-sense timer, charger rule, thermal-model timer) + the fixes from the Gemini review (§13).**
+current-sense timer, charger rule, thermal-model timer) + the fixes from the Gemini review (§13). Rev B2 (Dec 8) = second review + Kevin-approved cost cuts (§13b).**
 KiCad 10 schematic `ELEC-dump-circuit.kicad_sch` (ERC 0 errors / 0 warnings), `BOM.csv`, no PCB layout.
 All through-hole except the off-board load resistors and heatsink hardware.
 
 `gen_schematic.py` wrote the schematic and BOM from one parts/nets table (every pin = wire stub + net
-label; the exported netlist was checked pin-by-pin against that table: 212 on-board pins, 0 mismatches).
+label; the exported netlist was checked pin-by-pin against that table: 199 on-board pins, 0 mismatches).
 It is a one-shot: once the schematic is edited in KiCad, the `.kicad_sch` is the source of truth; do not
 re-run the script over it. Math: `calc/timer_tune.py` (timer, leakage, overload), `calc/chatter.py` (turn-on dip).
 
@@ -23,7 +23,7 @@ energy in a resistor whenever the bus is too high.
         │      │       D1 freewheel (K)    ┌────────────────────────┘
         │     GND           │ (A) ─── TB1-4 = SW_D ──┬── D2 TVS 68 V ── GND
         │                                            │
-   R2 47R fusible                            Q1 IRFP4110 "DUMP SW" ← R18 fusible ← U4 TC4422 ← DUMP_CMD
+   R2 47R fusible                            Q1 IRFP4110 "DUMP SW" ← R18 fusible ← U4 MCP1407 ← DUMP_CMD
    D3 1N4007                                         │ MID   (D13 16 V G-S)                ↑
    U1 TL783 → +12V (11.8 V)                  Q2 IRFP4110 "DUMP EN" ← U5 TLC555 latch (normally ON)
    U2 LM4040 → VREF 5.000 V                          │       (D14 16 V G-S)       ↑ FLOW via Q5, heat model (§6)
@@ -41,8 +41,8 @@ Q1/Q2/D1 share one heatsink that **floats** on nylon standoffs (§5).
 | UVLO | U3B, R13–R17, Q3, Q4 | Vcc < 9.5 V: Q1 and Q2 forced OFF |
 | Gate drive | U4, R18 (fusible), R19, D13, C10, C11; R25, R26, D14 | ~0.2 µs edges on Q1; G-S clamps on both FETs |
 | Flow detect + latch | Q5, R20–R23, R31, D10, D11, C12, D6, U5, R24, C13, Q7, R33, D7, C14 | RL heat model: Q2 OFF and latched at 3.4 s of full dump or > ~190 W continuous |
-| Indicators / status | D8 yellow DUMP, D9 red LATCHED, J7 + R35 dash LATCHED LED, Q6, U6/U7 + J5 (optional) | trips are visible on the dash |
-| Test points | TP1–TP13 | BUS, GND ×2, SENSE, VREF, G_SW, G_EN, SW_D, FLOW, TIMER, +12V, DUMP_CMD, UV |
+| Indicators / status | D8 yellow DUMP, D9 red LATCHED, J7 + R35/R36 dash LATCHED LED, Q6 | trips are visible on the dash |
+| Test points | TP1–TP13 = bare tinned-wire loops (no Keystone parts) | BUS, GND ×2, SENSE, VREF, G_SW, G_EN, SW_D, FLOW, TIMER, +12V, DUMP_CMD, UV |
 
 ## 2. Context and placeholders
 | Item | Value | Status |
@@ -69,7 +69,7 @@ R7's top end is **BUS_K**: a Kelvin wire (J6) from the motor-board bulk-cap + te
 - Pulling DUMP_CMD up to VREF (not Vcc) makes **both thresholds independent of Vcc** (the TL783 is only ±4 %).
 - Comparator low level: 0.1 V shifts V_ON by 37 mV (0.09 %); included in the budget.
 - C8 1 nF: SENSE time constant 8.4 µs (rejects Q1's switching spikes). Total delay bus-crosses-43.47 → Q1 on
-  ≈ 9 µs filter + ~1 µs LM2903 + 0.1 µs TC4422 + 0.2 µs edge ≈ **10–12 µs**; at 18 A into 2 mF (9 V/ms) the
+  ≈ 9 µs filter + ~1 µs LM2903 + 0.1 µs MCP1407 + 0.2 µs edge ≈ **10–12 µs**; at 18 A into 2 mF (9 V/ms) the
   bus overshoots ~0.1 V → **peak ~43.6 V**.
 
 **Accuracy budget, 0–50 °C (worst case = straight sum):**
@@ -111,9 +111,9 @@ of losing protection. A speed-up cap across R7 (the review's other suggestion) w
 the fast local dip *into* SENSE and makes this worse.
 
 ### Clean on/off (never linear)
-- Q1 is driven only by TC4422 (9 A, rail-to-rail 0 / 11.8 V). DUMP_CMD is digital (0 or 5 V) with hysteresis.
-- Edges: R18 22 ohm + IRFP4110 Qgd ~43 nC, Miller plateau ~5 V → turn-on ~(11.8−5)/24 ohm = 0.28 A → ~150 ns,
-  turn-off 5/24 ohm = 0.21 A → ~200 ns. **< 1 µs**, and slow enough that di/dt ~150 A/µs keeps
+- Q1 is driven only by U4 **MCP1407-E/P** (6 A non-inverting, rail-to-rail 0 / 11.8 V; rev B: TC4422, §13b). DUMP_CMD is digital (0 or 5 V) with hysteresis.
+- Edges: R18 22 ohm + IRFP4110 Qgd ~43 nC, Miller plateau ~5 V → turn-on (11.8−5)/(22 + 2.8 ohm R_OH max) = 0.27 A → ~160 ns,
+  turn-off 5/(22 + 2.5 ohm R_OL max) = 0.20 A → ~210 ns (TC4422: 150/200 ns; R18 dominates either way). **< 1 µs**, and slow enough that di/dt ~150 A/µs keeps
   wiring spikes to ~15 V per 100 nH.
 - UVLO (below) holds Q1's gate low whenever Vcc is too low to drive it fully on.
 - R19 10k G-S on Q1 and R26 10k on Q2 hold both gates off if any driver is unpowered or missing.
@@ -202,6 +202,8 @@ Q1: G = G_SW, S = MID. Q2: G = G_EN, S = GND. Driver swing 0 / 11.8 V (≤ ~17 V
 | U1 shorted, D4 clamping (~17 V) until R2 fuses | ≤ 17 V | ≤ 17 V | < 20 V, little margin | D13/D14 clamp at 16 V (15.2–16.8) |
 | Bench step 7 rev A: Q1 jumpered D-S, latch trips at 30 V | **−30 V on a healthy Q1** | 0 | **over** | step rewritten: U4 pulled from its socket first, G_SW tied to MID by R19/D13 → Vgs 0 (§11) |
 
+In the shorted-Q1 row U4 sinks the ~1.8 A while low (MCP1407 6 A peak, R_OL ≤ 2.5 Ω: 5–8 W) only until R18 opens
+(70 W in a 0.5 W fusible part: well under 1 s); if U4 dies too, the end state is the same (Q2 latched, red LEDs).
 D13/D14 = 1N4745A (16 V, I_R ≤ 5 µA at 12.2 V, so they don't load the 11.8–12.3 V drive). R18 = 22 Ω 0.5 W fusible
 (NFR25H): gate-drive pulses are ~1 µJ, far below its pulse limit.
 
@@ -211,9 +213,9 @@ The request was "comparator output ON > 3 s". **That signal can't see a shorted 
 bus down through 1.4 ohm, the bus falls below V_OFF, and the comparator goes **OFF**, while ~29 A keeps flowing
 from the pack. So the timer watches **current in the load** instead:
 
-- Q5 senses SW_D (Q1 drain). SW_D ≈ bus (> 6.6 V) = no current → Q5 on → FLOW low.
+- Q5 senses SW_D (Q1 drain) through R20 15k / R21 10k. SW_D > ~1.6 V = no current → Q5 on → FLOW low.
   SW_D ≈ 0.2 V = current flowing (Q1 on *or shorted*, Q2 on) → Q5 off → **FLOW high**.
-- This catches every case that heats RL for a long time: Q1 shorted, U3A stuck high, TC4422 stuck high,
+- This catches every case that heats RL for a long time: Q1 shorted, U3A stuck high, U4 stuck high,
   TEST held, BENCH jumper left on, pack too full (> 41.6 V) for seconds.
 - What it cannot catch: dump commanded but no current (Q1/Q2/RL open). That is loss of protection, not
   overheating; the TEST button (§11) is how you find it.
@@ -224,6 +226,17 @@ C12 (22 µF PET film, 5 %) stands in for the resistors' temperature: it **heats 
 - **Heat (FLOW high):** +12V → R22 10k → FLOW → D10 → R23 127k → C12; toward Vcc − 0.45 V = 11.35 V,
   τ_c = 137k × 22 µF = **3.01 s** (rev A 3.05 s).
 - **Cool (FLOW low):** C12 → R31 1.78 M → D11 → FLOW (0.05 V); toward 0.5 V, τ_d = **39 s** (rev A 76 s).
+- **R22 is in the charge path (review 2, item 3):** R_C = R23 + R22 = 137k is what `calc/timer_tune.py` uses, so 3.43 s
+  and 191 W already include it. Without R22 the model would give 3.18 s / 179 W; the review's 3.62 s / ~193 W
+  would need R_C ≈ 145k, i.e. R22 counted twice. No change.
+- **Power-up pre-charge (review 2, item 2, confirmed in part):** with rev B's R20 100k, Q5 stayed off until SW_D (≈ bus
+  at power-up) passed 0.65 × 11 = 7.15 V, so FLOW sat high on whatever +12V existed. With the bus parked just below
+  that (Vcc ~2.2 V through the TL783 in dropout), C12 charges to ~1.75 V: the next 0.18 g stop then peaks at
+  **60.3 %** worst case (rule 60 %). It can't self-trip (C12 ≤ Vcc − 0.45 V, and the 555 isn't running). Rev B2:
+  **R20 → 15k** (½ W, 0.13 W at 43.8 V): Q5 turns on at SW_D ≈ 1.6 V, before the TL783 can put out ~1 V, so FLOW
+  is held low through the whole ramp and C12 stays ≤ 0.55 V (worst stop 50.5 %). Current-flow detection is
+  unaffected (SW_D ≤ 0.45 V at 31 A hot). Why not discharge C12 during UV instead: that would erase the thermal
+  memory on every brown-out and hand a shorted Q1 a fresh 3.4 s each time.
 - **Fast end:** 100 % dump trips in **3.4 s** (3.3–3.6 s over C ±5 %).
 - **Slow end:** continuous dumping above **~190 W average (14 % duty = TE's 4 × 50 W "Without Heatsink" rating)**
   trips. τ_d halved vs rev A because there are now four resistors (rev A: 100 W = 2 × 50 W).
@@ -285,7 +298,7 @@ THR does; RESET (pin 4, tied to +12V) is unused.
   (Vcc rising through 10.53 V) Q7 lets go and C13 charges through R24 100k: TRIG stays below 1/3 Vcc for
   100 ms × ln 1.5 = **40 ms at full supply** → OUT high. This works for any ramp (§7).
 - **RESET (Q2 OFF, latched):** TIMER > 2/3 Vcc → OUT low. TRIG stays high, so it stays low until the supply is
-  cycled. DIS (pin 7) sinks at the same time → D9 red LATCHED on the board **and** the dash LED on J7 (+ U7 → DUMP_LATCHED).
+  cycled. DIS (pin 7) sinks at the same time → D9 red LATCHED on the board **and** the dash LED on J7.
 - **Reset = power cycle (or a brown-out below 9.5 V, which is the same thing):** D6/D7 empty C12/C13 into the
   collapsing +12V rail. If C12 is still charged (power cycled within seconds of a trip), Q2 comes on for the
   40 ms SET pulse and then re-latches: wait until the green LED has been off for 10 s.
@@ -309,9 +322,16 @@ THR does; RESET (pin 4, tied to +12V) is unused.
 - R2 47 ohm **fusible** → D3 1N4007 (reverse protection) → U1 **TL783** (125 V input, so it survives a bus
   runaway to 63 V+) → +12V = 1.27 × (1 + 680/82) = **11.8 V** (±4 %).
   R3 82 ohm draws 15.5 mA = TL783 minimum load. Load ~22 mA idle, ~45 mA max (all LEDs incl. dash + 20 kHz gate drive).
-- **TL783 headroom (review item 3):** TI's dropout curve (SLVS036N Fig. 10) is ~4 V at 15 mA and 5.3 V at 100 mA;
-  ~4.5 V at our 45 mA. Regulation needs bus ≥ 11.8 + 4.5 + 0.8 (D3) + 2.1 (R2 at 45 mA) = **~19.2 V**.
-  Ride range 30–43.8 V: ≥ 10.8 V margin. Bench 25–30 V: ≥ 5.8 V margin. UVLO releases at bus ≈ 18 V.
+- **TL783 headroom (review item 3; re-checked review 2, item 4).** TI SLVS036N has **no dropout figure in the
+  Electrical Characteristics table**; its specs are given at "Vl – VO = 25 V", and the widest-range guaranteed line is
+  "Reference voltage (OUT to ADJ) ... Vl – VO = 10 V to 125 V ... 1.2 / 1.27 / 1.3 V". Dropout appears only as a typical
+  curve, **Figure 10 "Dropout Voltage" (ΔVO = 100 mV)**: ~4 V at IO = 15 mA, ~5.3 V at 100 mA, ~7 V at 250 mA,
+  ~10 V at 500 mA, ~12.5 V at 700 mA; footnote 3: "output current is limited to less than 700 mA at input-to-output
+  voltage differentials of less than 25 V". The review's 10–15 V is the 500–700 mA curve; we draw ≤ 45 mA (~4.5 V typ).
+  - Typical regulation from bus ≈ 11.8 + 4.5 + 0.8 (D3) + 2.1 (R2) = **19.2 V**; UVLO releases at bus ≈ 18 V.
+  - **Guaranteed (Vl − VO ≥ 10 V): bus ≥ 11.8 + 10 + 0.8 + 2.1 = 24.7 V → bench minimum supply 25 V** (use 28–30 V).
+    Ride range 30–43.8 V gives Vl − VO = 15.3–29 V: inside the guaranteed range.
+    The JP1 threshold steps (§11 steps 3–5) dip to ~24.5 V; the thresholds use VREF, not Vcc, so that is fine.
   U1 dissipation ≤ 1.3 W at 43.8 V: clip-on heatsink (tab = +12V; must touch nothing else).
 - D4 1.5KE16A clamps +12V ≤ ~17 V (TLC555 abs max 18 V). If U1 fails short (43 V on +12V), D4 + R2
   conduct ~0.6 A, **R2 fuses open → Vcc = 0 → both gates pulled off (R19, R26) → dump dead, green LED
@@ -343,7 +363,7 @@ Q4 sinks it easily (2N7000, 200 mA).
 | Vcc < 2 V | no drive possible (gate ≤ 2 V, below IRFP4110 Vth min 2 V) | same | dark |
 | Power-down | Q1 off at 9.5 V; C12/C13 dump through D6/D7 | off | |
 
-**Never half-on:** Q1's gate is only ever 0 V or the full TC4422 swing (≥ 10.5 V, guaranteed by UVLO).
+**Never half-on:** Q1's gate is only ever 0 V or the full U4 swing (≥ 10.5 V, guaranteed by UVLO).
 Q2's gate comes from the TLC555 (rail-to-rail) and is forced low under UV.
 
 ## 8. Status, indicators, test points
@@ -352,15 +372,14 @@ Q2's gate comes from the TLC555 (rail-to-rail) and is forced low under UV.
 - **D9 red LATCHED + dash LED (J7):** Q2 latched off; dump disabled until power cycle. **J7 (review item 9):** a red
   5 mm LED on the dash in the rider's eyeline, 2 wires (~1.5 m twisted 22 AWG, JST-XH). Its own series resistor
   **R35 1.8k sits on the board**, so a dash wire shorted to the frame is current-limited (6.6 mA, or the LED just
-  lights = false "latched", the safe direction). Separate branch from D9: a broken dash wire doesn't kill the
+  lights = false "latched", the safe direction). **R36 470 Ω** sits between the cathode wire and U5 pin 7 (DIS),
+  so ESD or a fault on the 1.5 m harness can't reach the 555 directly; dash current (11.8 − 2)/(1.8k + 470) ≈ 4.3 mA. Separate branch from D9: a broken dash wire doesn't kill the
   board LED, and vice versa. U5 DIS sinks ~11 mA for both (abs max 150 mA). Trips are never silent; the pre-ride
   TEST-hold (§11) proves the dash LED too.
 - **D5 green PWR:** dump circuit powered. Must be on before every ride.
-- **Optional ESP32 outputs** (no free GPIO now): U6/U7 PC817 in series with D8/D9; J5 = DUMP_ACTIVE,
-  DUMP_LATCHED, ESP_GND (isolated; collectors need pull-ups to 3V3 on the ESP32 side, active low).
-  If U6/U7 are not fitted, fit the wire links R28/R30 or the board LED will not light.
-  Suggested firmware use later: refuse to arm when DUMP_LATCHED; log DUMP_ACTIVE with `pk=`.
-- Test points: TP1 BUS, TP2/TP12 GND, TP3 SENSE, TP4 VREF, TP5 G_SW, TP6 G_EN, TP7 SW_D, TP8 FLOW,
+- No ESP32 status outputs (optos U6/U7/J5 removed, §13b); D8/D9 drive straight into Q6 / U5 DIS.
+  Later, if a GPIO frees up: an opto in series with D9 is the place for DUMP_LATCHED.
+- Test points = **bare tinned-wire loops** soldered to the net (label with tape): TP1 BUS, TP2/TP12 GND, TP3 SENSE, TP4 VREF, TP5 G_SW, TP6 G_EN, TP7 SW_D, TP8 FLOW,
   TP9 TIMER (137k / 1.78 M source: a 10 M probe speeds the cooling ~15 %; time the latch with TP8 → TP6 instead),
   TP10 +12V, TP11 DUMP_CMD, TP13 UV.
 
@@ -418,6 +437,10 @@ check TP4 = 5.000 V ±5 mV at each service.
 (R7 73.2k, R9 196k), RL 2 × 3R → 4 × 5R6, timer C12/R23/R31 (fast end 3.5 → 3.4 s, slow end 100 → ~190 W),
 R25 470 → 1.0k, latch SET source (Q7), G-S zeners, fusible R18.
 
+**Rev B2 (Dec 8), approved by Kevin:** U4 TC4422 → MCP1407-E/P; no Keystone test points (wire loops); no optos;
+FET heatsink, resistor plate, cage, wire and lugs from salvage/shop stock at $0 (minimum specs in BOM.csv).
+New safety value for Kevin to confirm: **R20 100k → 15k** (Q5 threshold, §6).
+
 **Before ordering (by Dec 18):**
 1. **HSC100 overload: re-checked Dec 8 (§4).** Source: TE/Tyco "Aluminium Housed Power Resistors Type HS Series",
    Literature No. 1773035 (issued 11-05), [https://www.farnell.com/datasheets/463742.pdf](https://www.farnell.com/datasheets/463742.pdf).
@@ -437,7 +460,7 @@ R25 470 → 1.0k, latch SET source (Q7), G-S zeners, fusible R18.
    TI's figure is a **bottom view**: wire it by pin number, not by eye.
 3. Every "verify in cart" DigiKey PN in BOM.csv; prices are Dec 7/8 search snapshots or estimates.
    New parts to confirm: 1N3595 (onsemi, DigiKey product 975877), R60DR52205040J (22 µF, 27.5 mm pitch: check the
-   footprint body), SPK10-0.006-00-104, YK9010423000G, HSC1005R6J, MFP-25BRD52-73K2 / -196K.
+   footprint body), SPK10-0.006-00-104, YK9010423000G, HSC1005R6J, MFP-25BRD52-73K2 / -196K, MCP1407-E/P, Mill-Max 110-43-308-41-001000.
 
 **Dec 13:** read the motor boards' MOSFET part numbers → `V_FET_BOARD`. With the pack disconnected and
 regen at the 0.30 g ceiling the bus can reach **~47 V** (§4), so those FETs must be rated above that.
@@ -457,7 +480,7 @@ Board bus capacitance and ESR are still placeholders (§2); `calc/chatter.py` re
   at the perfboard; R34 sits right at R7.
 - **Perfboard notes:** U2 LM4040 TO-92 is pin 1 = tie to GND, 2 = cathode (VREF), 3 = anode (GND); TI's drawing
   is a **bottom view**, so check by pin number with a DMM (diode test: anode → cathode ~0.7 V forward) before
-  power-up. U4 in a **DIP-8 socket** (bench step 7). **TIMER node (C12, R23, R31, D6, U5 pin 6, TP9):** U5 pin 6 sits
+  power-up. U4 in a **machined-pin DIP-8 socket** (bench step 7; stamped sockets loosen under vibration). **TIMER node (C12, R23, R31, D6, U5 pin 6, TP9):** U5 pin 6 sits
   between pin 5 (7.9 V) and pin 7 (~10 V): bend pin 6 out of the socket/board and **air-wire it** straight to C12;
   surround the remaining TIMER pads with a **GND guard trace** (bare wire to GND around the group) so any leak goes to
   GND (the benign direction, +1 % at 50 MΩ); wash off flux with IPA, dry, then **conformal-coat** the area.
@@ -465,14 +488,43 @@ Board bus capacitance and ESR are still placeholders (§2); `calc/chatter.py` re
 - PCB optional, can ride along with the Feb 15 PCBWay order (then: guard ring on both layers around the TIMER net,
   no 12 V traces within 2 mm).
 - **Built and bench-tested (§11) before anything goes faster than walking pace.**
-- Cost ≈ **$163** (rev A $113; +$36 for two more HSC100, +$4.50 C12, the rest small). Heatsink plate + cage from offcuts and
-  no optos (U6/U7/J5; fit R28/R30 links) → **~$130**. Ask the teacher about class budget for safety hardware.
+- **Salvaged / shop stock ($0 in BOM.csv, but must meet):** FET heatsink = finned Al extrusion ≥ 100 × 60 × 25 mm,
+  base ≥ 3 mm, ≤ 2.5 °C/W, mounting face flat (no light under a steel rule across the three TO-247 spots), deburred.
+  Resistor plate = Al ≥ 300 × 200 mm (60,000 mm²) × ≥ 3 mm, flat ≤ 0.1 mm under each resistor (steel rule + feeler
+  gauge), thermal compound. Cage = steel/Al perforated or expanded mesh, openings ≤ 6 mm, ≥ 10 mm air gap to the
+  resistors, no plastic. Wire = 12 AWG silicone ≥ 150 °C (≥ 200 °C within 5 cm of RL); forks/lugs ratchet-crimped and
+  pull-tested.
+- Cost ≈ **$130 (option A, BOM.csv)**; rev B was $163 (−$33: driver −$2.90, test points −$3.51, optos/J5 −$0.78,
+  heatsink/plate/cage −$27, socket +$1.00, R36 +$0.10). Option B load (§10b): ≈ **$112**.
+  Ask the teacher about class budget for safety hardware.
   C4 over $400: cut outlet and telemetry first, then TF-Luna; the dump circuit stays.
+
+## 10b. Option B load (prepared, NOT applied; decide after Dec 13)
+Kevin's cost option: 3 × 100 W at 4.7–5 Ω. **Only TE HS-series has published overload data** in this class (the same
+lit. 1773035 overload curve), so option B = **3 × TE HSC1004R7J (4.7 Ω, 1.567 Ω total)**. Arcol/Ohmite HS100 4R7 is
+cheaper but its sheet says "MAXIMUM OVERLOAD: Please consult the factory"; Ohmite TEH100 (1.5 × for 5 s) and Vishay RPH100
+(4 × for 5 s) are far too weak for 3 s at ~8 ×. Pulse-energy graph: same unanswered question as §4.
+| | Option A (applied) | Option B |
+|---|---|---|
+| Load | 4 × HSC1005R6J = 1.40 Ω | 3 × HSC1004R7J = 1.567 Ω (3 × 5 Ω = 1.667 Ω is worse on every line) |
+| Current / power at 43.5 V | 31.1 A / 1.35 kW (338 W each) | 27.8 A / 1.21 kW (403 W each) |
+| Bus at 1.6 kW regen (0.30 g, 10 mph, pack off) | 47.3 V (48.5 V at R +5 %) | **50.1 V (51.3 V at R +5 %)**: needs `V_FET_BOARD` ≥ 60 V; D12 (53.2 V min) margin only 1.9 V |
+| Timer | R23 127k, R31 1.78 M: 3.4 s, ~191 W | **R23 115k, R31 2.15 M**: 3.1 s, ~134 W (3 × 50 W) |
+| Overload, strict 50 W basis at 100 % | 338 vs 397 W OK | 403 vs 434 W OK (every duty OK) |
+| Worst disconnected stop (0.18 g, C −5 %, 70 °C, 50 MΩ leak) | 53 % | **61–62 % (rule ≤ 60 %: fails by ~2 %)**; nominal 56 % |
+| Repeated 0.18 g stops | trips only at every 8 s | trips at every 15 s (stop 8) and faster |
+| Leakage shift, 100 % trip | ≤ 3.5 % | ≤ 4.1 % |
+| BOM total | **$129.77** | **≈ $111.79** (−1 × $17.98) |
+Option B trades: no timer setting passes both the strict overload basis and the 60 % stop rule (tuned to 3.4 s for
+the stop rule it fails the strict basis at 60–100 % duty). Choose after Dec 13: if the motor-board FETs are ≥ 60 V and
+Kevin accepts ~61 % worst-case stops (or the strict basis is dropped for the TE basis), option B saves $18.
+To apply: RL1–RL3 = HSC1004R7J, delete RL4, R23 = 115k, R31 = 2.15 M, re-run both calc scripts and update §4/§6.
 
 ## 11. Bench test (Eventek 30 V max)
 **Gear:** Eventek, 2-channel scope (10× probes, ground springs), DMM, a **bench load** of 10–15 ohm ≥ 50 W
 in place of RL (≤ 3 A at 30 V, so the Eventek's current limit isn't hit), the real RL1–RL4 for step 10 only,
 a 4700 µF+ 63 V capacitor (or the motor boards' bulk caps) for step 5. Safety glasses; nothing touches RL.
+**Bench minimum supply: 25 V** for anything that checks +12V (TL783 guaranteed range, §7); 28–30 V preferred.
 On the bench, connect J6 to TB1-1 (or leave it open: R34 covers it).
 
 **JP1 BENCH** puts R10 91k in parallel with R7 → V_ON 26.32 V / V_OFF 25.28 V (same reference, same
@@ -481,7 +533,7 @@ comparator, only the divider ratio changes). **Remove JP1's shunt after testing.
 | # | Setup | Do | Pass |
 |---|---|---|---|
 | 0 | **Isolation, unpowered, after assembly and after any heatsink work** | DMM: Q1 tab → heatsink, Q2 tab → heatsink, heatsink → frame, TB1-1/TB1-4 → frame | **all > 10 MΩ** (OL on a 40 MΩ range). Anything less: strip, find the burr, new pad |
-| 1 | First power-up: JP1 open, bench load, Eventek CC 0.5 A | Ramp 0 → 30 V slowly | TP10 = 11.8 V ±4 % above ~20 V bus; TP4 = **5.000 V ±5 mV**; green LED; TP11 low; **TP6 high (Q2 on) right after TP13 drops (Vcc > 10.5 V, bus ≈ 18 V)**; no red LED |
+| 1 | First power-up: JP1 open, bench load, Eventek CC 0.5 A | Ramp 0 → 30 V slowly | TP10 = 11.8 V ±4 % from 25 V up (typically from ~19 V); TP4 = **5.000 V ±5 mV**; green LED; TP11 low; **TP6 high (Q2 on) right after TP13 drops (Vcc > 10.5 V, bus ≈ 18 V)**; no red LED |
 | 1b | **Slow and fast ramps** | Repeat 5 × each: 0 → 30 V over ~5 s, and switched on at 30 V | every time: TP6 high, red LEDs off (latch powers up SET) |
 | 2 | Scope CH1 TP5 (G_SW), CH2 TP10 (+12V), trigger single | Ramp Eventek 0 → 30 → 0 V over ~10 s, **hold SW1 the whole time** | G_SW stays **< 0.5 V** until Vcc > 10.5 V, then one clean edge to ~11.8 V; on the way down one clean falling edge at Vcc ≈ 9.5 V. No partial levels. The latch trips during this test: power-cycle afterwards |
 | 3 | JP1 **on**, bench load, CC 3 A; CH1 TP1 (bus), CH2 TP5 | Ramp 24 → 27 V slowly | G_SW rises at **26.32 V ±1.5 %** (25.9–26.7; R10 is a 1 % part), falls at **25.28 V ±1.5 %** when ramped down; hysteresis 1.04 V. Edge 10–90 % **< 1 µs** (expect ~0.2 µs) |
@@ -527,3 +579,16 @@ Every claim was checked against our schematic first; refdes in the review matche
 | 7 | Bus TVS | Yes (D2 reaches the bus only through RL) | D12 1.5KE56A across the bus; D2 kept | no bus clamp → 53.2 V min breakdown, 47.8 V standoff |
 | 8 | Insulated ≥ 40 A terminals, layout | Partly (v1 had bare M4 lugs, no placement rules) | TB1 YK9010423000G (65 A, cover); cap/diode/Kelvin/GND rules | bare lugs → covered 65 A block |
 | 9 | Remote LATCHED LED | Yes (board-only LED isn't seen while riding) | J7 + R35 (on-board series R), separate branch | board only → dash + board |
+
+## 13b. Review log: second Gemini review (summary only, files not attached), Dec 8 (rev B 877b828 → rev B2)
+| # | Claim / request | Confirmed? | Change | Before → after |
+|---|---|---|---|---|
+| 1 | D6 and all timer-node diodes are 1N3595 | Yes, already (D6/D10/D11 1N3595; D7 1N4148 is on TRIG, not the timer) | none | — |
+| 2 | Q5 can pre-charge C12 at low bus | Partly (bus parked < 7.15 V → C12 1.75 V; no self-trip) | R20 100k → 15k ½ W | Q5 threshold 7.15 → 1.6 V SW_D; worst next stop 60.3 → 50.5 % |
+| 3 | R22 shifts trip to 3.62 s / 193 W | No: R22 already in R_C = 137k | documented (§6) | 3.43 s / 191 W (unchanged) |
+| 4 | TL783 dropout 10–15 V | No at our 45 mA (Fig. 10 typ ~4.5 V; 10–12.5 V is 500–700 mA); no dropout spec in the table | bench minimum supply 25 V (guaranteed Vl − VO ≥ 10 V) | "~20 V" → 25 V min, 28–30 V preferred |
+| 5 | Machined-pin socket; ESD R on the dash LED | Yes (cheap hardening) | Mill-Max 110-43-308-41-001000; R36 470 Ω J7-2 → U5 DIS | dash 5.4 → 4.3 mA |
+| 6 | TC4422 → MCP1407-E/P | Pinout identical (1/8 VDD, 2 IN, 3 NC, 4/5 GND, 6/7 OUT); VIH 2.4 / VIL 0.8 V both; R_OH/R_OL 2.8/2.5 Ω max | U4 swapped | edges ~150/200 → ~160/210 ns; $4.60 → $1.70 |
+| 7 | Drop Keystone TPs and optos | approved | TP1–13 = wire loops; U6, U7, J5, R28, R30 deleted | −$4.29 |
+| 8 | Salvaged heatsink/cage/wire at $0 with specs | approved | BOM MECH rows at $0 + minimum specs (§10a) | mech $41.30 → $15.30 |
+| 9 | Option B 3 × 100 W, 4.7–5 Ω | prepared, not applied | §10b, `calc/timer_tune.py` "optB" | total $129.77 (A) vs ≈ $111.79 (B); bus 47.3 → 50.1 V at 1.6 kW |

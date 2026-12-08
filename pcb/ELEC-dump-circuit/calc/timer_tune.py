@@ -36,6 +36,9 @@ REV = {
     # C12, R_C (= R23 + R22), R_D, steering diodes, load resistance, number of load resistors
     "A": dict(C=4.7e-6, RC=649e3 + R22, RD=2 * 8.06e6, diode="1N4148", RL=1.5, n=2),
     "B": dict(C=22e-6, RC=127e3 + R22, RD=1.78e6, diode="1N3595", RL=1.4, n=4),
+    # Option B load (NOT applied; decide after Dec 13): 3 x TE HSC1004R7J = 1.567 ohm, slow end 3 x 50 W.
+    # R23 115k / R31 2.15M passes the strict 50 W overload basis; worst stop then ~60.5 % (rule 60 %).
+    "optB": dict(C=22e-6, RC=115e3 + R22, RD=2.15e6, diode="1N3595", RL=4.7 / 3, n=3),
 }
 
 class Timer:
@@ -158,3 +161,10 @@ if __name__ == "__main__":
         stops_table(rev)
     overload_table("B")
     repeated("B")
+    print("\n==== OPTION B (not applied): 3 x HSC1004R7J, R23 115k, R31 2.15M ====")
+    leak_table("optB"); stops_table("optB"); overload_table("optB"); repeated("optB")
+    # Power-up pre-charge (Gemini review 2, item 2): rev B with R20 100k let FLOW float high until
+    # SW_D > 7.15 V; a bus parked just below that (Vcc ~2.2 V) charges C12 to ~1.75 V.
+    for v0, lbl in ((1.75, "R20 100k, bus parked at 7 V"), (0.55, "R20 15k (rev B2)")):
+        w = Timer("B", 70, "+12V", cfac=0.95)
+        print(f"first stop after pre-charge to {v0:.2f} V ({lbl}): 0.18 g worst {w.stop(0.18, v_start=v0)*100:.1f} %")

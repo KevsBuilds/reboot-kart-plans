@@ -24,7 +24,6 @@ J1,1,BUS+ (TB1-1),"TB1 = YK9010423000G (4-pos 65 A 600 V, cover)",,verify in car
 J2,1,BUS- (TB1-2),"TB1 = YK9010423000G (4-pos 65 A 600 V, cover)",,verify in cart,,,MountingHole_4.3mm_M4_ISO7380_Pad_TopBottom,"TB1 pos 2: board-side bus -, star GND"
 J3,1,RLOAD+ (TB1-3),"TB1 = YK9010423000G (4-pos 65 A 600 V, cover)",,verify in cart,,,MountingHole_4.3mm_M4_ISO7380_Pad_TopBottom,TB1 pos 3: to RL1-RL4 top ends; D1 across J3-J4
 J4,1,RLOAD- (TB1-4),"TB1 = YK9010423000G (4-pos 65 A 600 V, cover)",,verify in cart,,,MountingHole_4.3mm_M4_ISO7380_Pad_TopBottom,TB1 pos 4: to RL1-RL4 bottom ends
-J5,1,STATUS (optional),B3B-XH-A,455-2248-ND,verify in cart,0.20,0.20,JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,OPTIONAL: to ESP32 (no free GPIO yet); pull-ups to 3V3 on the ESP32 side
 J6,1,BUS_K (Kelvin),18-22 AWG wire,,verify in cart,,,Pin_D1.0mm_L10.0mm,"Kelvin sense wire to the motor-board bulk-cap + terminal, run with the + power lead"
 J7,1,DASH LATCHED LED,B2B-XH-A,455-2247-ND,verify in cart,0.20,0.20,JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,"2-wire to the red dash LED (1 = anode, 2 = cathode); lit = LATCHED"
 JP1,1,BENCH (open = ride),PREC002SAAN-RC + shunt,S1011EC-02-ND,verify in cart,0.15,0.15,PinHeader_1x02_P2.54mm_Vertical,NO SHUNT FOR RIDING. Forgotten shunt = dumps the pack and latches (visible)
@@ -44,50 +43,51 @@ R9,1,196k 0.1%,MFP-25BRD52-196K,13-MFP-25BRD52-196KCT-ND,verify in cart,0.61,0.6
 R10,1,91k,MFR-25FBF52-91K,13-MFR-25FBF52-91KCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,BENCH ONLY via JP1: thresholds 26.32 / 25.28 V
 R12 R17 R19 R21 R22 R26,6,10k,MFR-25FBF52-10K,13-MFR-25FBF52-10KCT-ND,verify in cart,0.10,0.60,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,pull-up to VREF so OFF threshold is set by VREF only
 R13 R14,2,10.0k,MFR-25FBF52-10K,13-MFR-25FBF52-10KCT-ND,verify in cart,0.10,0.20,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,
-R15 R20 R24,3,100k,MFR-25FBF52-100K,13-MFR-25FBF52-100KCT-ND,verify in cart,0.10,0.30,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,
+R15 R24,2,100k,MFR-25FBF52-100K,13-MFR-25FBF52-100KCT-ND,verify in cart,0.10,0.20,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,
 R16,1,2.0M,MFR-25FBF52-2M,13-MFR-25FBF52-2MCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,"UVLO: release 10.5 V, trip 9.5 V"
 R18,1,22R 1/2W fusible,NFR25H0002209JA500,NFR25H0002209JA500-ND,verify in cart,0.45,0.45,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,~0.2 us edges; FUSIBLE: opens if a shorted Q1 puts the bus on G_SW (SPEC 5a)
+R20,1,15k 1/2W,MFR-50FRF52-15K,13-MFR-50FRF52-15KCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0309_L9.0mm_D3.2mm_P12.70mm_Horizontal,"Q5 on above SW_D ~1.6 V: FLOW is low before Vcc exists, so C12 is never pre-charged on power-up (SPEC 6); 0.13 W at 43.8 V"
 R23,1,127k,MFR-25FBF52-127K,13-MFR-25FBF52-127KCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,charge: (127k + R22 10k) x 22u = 3.01 s -> 100 % dump trips 3.4 s (SPEC 6)
 R25,1,1.0k,MFR-25FBF52-1K00,13-MFR-25FBF52-1K00CT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,<= 10.5 mA from U5 OUT into Q4 during UV (TLC555 source abs max 15 mA)
 R27 R29 R35,3,1.8k,MFR-25FBF52-1K8,13-MFR-25FBF52-1K8CT-ND,verify in cart,0.10,0.30,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,
-R28,1,0R (only if U6 not fitted),wire link,,-,,,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,DNP. fit ONLY when U6 is not fitted
-R30,1,0R (only if U7 not fitted),wire link,,-,,,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,DNP. fit ONLY when U7 is not fitted
 R31,1,1.78M,MFR-25FBF52-1M78,13-MFR-25FBF52-1M78CT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,discharge (cooling): tau_d 39 s; continuous > ~190 W (4 x 50 W no-heatsink) trips
 R33 R34,2,100R,MFR-25FBF52-100R,13-MFR-25FBF52-100RCT-ND,verify in cart,0.10,0.20,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,"fallback: if the J6 Kelvin wire breaks, SENSE reads the local bus (+0.06 V), protection kept"
+R36,1,470R,MFR-25FBF52-470R,13-MFR-25FBF52-470RCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,ESD/fault series R between the dash wire and U5 DIS (pin 7)
 RL1 RL2 RL3 RL4,4,5R6 100W,HSC1005R6J,,verify in cart,17.98,71.92,,OFF-BOARD: 4 in parallel = 1.4 ohm; on heatsink plate in cage (SPEC 4)
 SW1,1,TEST,1825910-6,450-1650-ND,verify in cart,0.20,0.20,SW_PUSH_6mm,pre-ride test: press = dump ON; hold > 3.5 s = latch
-TP1,1,+BUS,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
-TP2 TP12,2,GND,"5000 (red) / 5001 (GND, black)",36-5001-ND,listing seen Dec 7,0.27,0.54,TestPoint_Keystone_5000-5004_Miniature,
-TP3,1,SENSE,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
-TP4,1,VREF,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
-TP5,1,G_SW,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
-TP6,1,G_EN,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
-TP7,1,SW_D,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
-TP8,1,FLOW,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
-TP9,1,TIMER,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
-TP10,1,+12V,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
-TP11,1,DUMP_CMD,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
-TP13,1,UV,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+TP1,1,+BUS,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
+TP2 TP12,2,GND,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
+TP3,1,SENSE,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
+TP4,1,VREF,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
+TP5,1,G_SW,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
+TP6,1,G_EN,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
+TP7,1,SW_D,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
+TP8,1,FLOW,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
+TP9,1,TIMER,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
+TP10,1,+12V,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
+TP11,1,DUMP_CMD,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
+TP13,1,UV,"wire loop (tinned Cu, shop stock)",,verify in cart,,,TestPoint_Loop_D2.50mm_Drill1.0mm,"bare-wire loop, label with tape"
 U1,1,TL783CKCSE3,TL783CKCSE3,296-20687-5-ND,listing seen Dec 7,3.14,3.14,TO-220-3_Vertical,"125 V input regulator; pins ADJ-OUT-IN like LM317; tab = OUT, clip heatsink"
 U2,1,LM4040AIZ-5.0,LM4040AIZ-5.0/NOPB,LM4040AIZ-5.0/NOPB-ND,verify in cart,1.70,1.70,TO-92_Inline,"5.000 V +/-0.1 %, 100 ppm/C max; TO-92 2 = K, 3 = A, 1 tied to A (TI SNOS633); figure is BOTTOM view"
 U3,1,LM2903P,LM2903P,296-6601-5-ND,listing seen Dec 7,0.35,0.35,DIP-8_W7.62mm,"A = overvoltage comparator, open collector"
 U3,1,LM2903P,,,verify in cart,,,DIP-8_W7.62mm,
-U4,1,TC4422VPA,TC4422VPA,TC4422VPA-ND,listing seen Dec 7,4.60,4.60,DIP-8_W7.62mm,"9 A low-side driver, non-inverting"
+U4,1,MCP1407-E/P,MCP1407-E/P,MCP1407-E/P-ND,verify in cart,1.70,1.70,DIP-8_W7.62mm,6 A non-inverting driver; PDIP pinout = TC4422 (TC4422 symbol); machined-pin socket
 U5,1,TLC555IP,TLC555IP,296-1857-5-ND,verify in cart,0.93,0.93,DIP-8_W7.62mm,CMOS 555 used as set/reset latch
-U6 U7,2,PC817 (optional),PC817X2NSZ9F,PC817X2NSZ9F-ND,verify in cart,0.29,0.58,DIP-4_W7.62mm,OPTIONAL: DUMP_ACTIVE to ESP32 (active low)
 
-,,,,,,Electrical subtotal,121.56
-MECH,1,"Heatsink for Q1, Q2, D1","extrusion >= 100x60x25 mm, <= 2.5 C/W",,choose,12.00,12.00,,"FLOATS on nylon standoffs: touches nothing but the pads; drill M3 x3, deburr"
+,,,,,,Electrical subtotal,114.47
+MECH,1,"Heatsink for Q1, Q2, D1 (salvaged/shop stock)","finned Al extrusion >= 100x60x25 mm, base >= 3 mm, <= 2.5 C/W",,choose,0.00,,,mounting face flat: no light under a steel rule across the 3 TO-247 spots; deburr; FLOATS on nylon standoffs
 MECH,2,"TO-247 insulator, Sil-Pad K-10 (polyimide, 0.006 in)",SPK10-0.006-00-104 (Bergquist/Henkel),,choose,1.50,3.00,,"6000 VAC breakdown, cut-through resistant (replaces SP400-0.007, 4500 VAC silicone)"
 MECH,2,"Shoulder washer, M3/#4 nylon, TO-247",Bivar SW-187-145 or equal,,choose,0.30,0.60,,plus M3 screw/nut/washer each
 MECH,4,Nylon standoff M3 x 10 mm + nylon screws,nylon 6/6 hex standoff,,choose,0.30,1.20,,mount the FET heatsink; sink-frame > 10 MOhm (SPEC 11 step 0)
 MECH,1,"Barrier terminal block TB1, 4-pos, cover","Amphenol Anytek YK9010423000G (65 A, 600 V)",,choose,6.00,6.00,,J1-J4; captive plate takes 6-10 AWG or 12 AWG in forks/ferrules
-MECH,1,DIP-8 socket for U4,turned-pin DIP-8,,choose,0.50,0.50,,U4 is pulled for bench step 7
+MECH,1,"DIP-8 socket for U4, machined pin",Mill-Max 110-43-308-41-001000 or equal,,choose,1.50,1.50,,U4 is pulled for bench step 7; machined (turned) pins keep contact under vibration
 MECH,1,TO-220 clip-on heatsink for U1,~20-25 C/W clip-on,,choose,1.00,1.00,,U1 tab = +12V: heatsink must not touch anything else
 MECH,1,"Dash LED, red 5 mm + panel clip + XH-2 housing/crimps",WP7113SRD + chrome panel clip,,choose,2.00,2.00,,"on J7 via ~1.5 m twisted 22 AWG; dash, rider's eyeline"
-MECH,1,Conformal coat (silicone),MG Chemicals 422B or equal,,choose,,,,TIMER node after IPA wash (SPEC 10a); already in the shop?
-MECH,1,Resistor heatsink plate + vented metal cage,"Al plate ~300x200x3 mm (separate, not the battery tray) + thermal compound",,choose,15.00,15.00,,RL1-RL4 mount here; timer slow end tuned to 4 x 50 W (SPEC 6)
-MECH,2,"12 AWG silicone wire, red/black",,,choose,,,,"J1/J2 to the motor-board caps (twisted, as short as possible), J3/J4 to RL (twisted)"
-MECH,1,"Kelvin sense wire, 20 AWG",,,choose,,,,J6 to the motor-board bulk-cap + terminal
-,,,,,,Mechanical estimate,41.30
-,,,,,,TOTAL (approx),162.86
+MECH,1,"Conformal coat (silicone, shop stock)",MG Chemicals 422B or equal,,choose,0.00,,,TIMER node after IPA wash (SPEC 10a)
+MECH,1,Resistor plate (salvaged/shop stock),"Al (1100/5052/6061) >= 300x200 mm (60,000 mm2), >= 3 mm thick",,choose,0.00,,,"flat <= 0.1 mm under each resistor (steel rule + feeler); clean, thermal compound; not the battery tray"
+MECH,1,Resistor cage (salvaged/shop stock),"steel or Al perforated/expanded mesh, openings <= 6 mm",,choose,0.00,,,">= 10 mm air gap to resistor bodies, no plastic, vented top and sides"
+MECH,2,"12 AWG silicone wire, red/black (shop stock)",>= 150 C insulation (>= 200 C within 5 cm of RL),,choose,0.00,,,"J1/J2 to the motor-board caps (twisted, short), J3/J4 to RL (twisted)"
+MECH,1,Forks/ring lugs 12-10 AWG + crimps (shop stock),"tin-plated Cu, ratchet-crimped, heat-shrunk",,choose,0.00,,,TB1 and RL tags; pull-test each crimp
+MECH,1,"Kelvin sense wire, 20 AWG (shop stock)",,,choose,0.00,,,J6 to the motor-board bulk-cap + terminal
+,,,,,,Mechanical estimate,15.30
+,,,,,,TOTAL (approx),129.77
