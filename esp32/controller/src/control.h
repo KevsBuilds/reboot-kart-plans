@@ -51,6 +51,7 @@ struct CtrlState {
   float dirSign = 1.0f;
   float vRef = 0, aRef = 0;   // speed profile: signed command speed (m/s), accel (m/s^2)
   bool decelPrev = false;
+  bool tail = false;           // profile reached 0 while the wheels still roll: current-limited finish (Dec 8)
   float kappa = 0;            // commanded curvature (1/m), slew-limited
   bool faultStop = false;     // latched: stop at FAULT_DECEL_G until stopped
   bool yawFaultLatched = false;

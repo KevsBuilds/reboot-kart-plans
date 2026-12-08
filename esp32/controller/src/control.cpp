@@ -5,7 +5,7 @@ static constexpr float DEG2RAD = 0.017453293f;
 static constexpr float KAPPA_LOCK = 0.48354f;  // tan(30 deg) / 1.194 m, checked below
 static_assert(VIRTUAL_LOCK_DEG == 30.0f && WHEELBASE_M == 1.194f, "update KAPPA_LOCK");
 
-static float clampf(float x, float lo, float hi) { return x < lo ? lo : (x > hi ? hi : x); }
+static float clampf(float x, float lo, float hi) { return !(x > lo) ? lo : (x > hi ? hi : x); }  // NaN -> lo
 static float signf(float x) { return x < 0.0f ? -1.0f : 1.0f; }
 
 // ---------------- helpers ----------------
@@ -58,7 +58,7 @@ void RestAvg::update(bool resting, float v, uint32_t now) {
   }
 }
 
-bool brakeOverridesThrottle(float brk) { return brk > BRAKE_OVERRIDE_THRESH; }
+bool brakeOverridesThrottle(float brk) { return !isfinite(brk) || brk > BRAKE_OVERRIDE_THRESH; }  // non-finite = brake
 
 // The only source of a non-zero speed target. Brake above the threshold -> 0, whatever the throttle says.
 float throttleTargetMps(bool armed, float thr, float brk, float capMph, float dirSign, float upm) {
@@ -128,7 +128,7 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
     st.aEst += ((vPrev - st.vFilt) / dt - st.aEst) * k;
   }
   out.aEstG = st.aEst / G_MPS2;
-  const float vRamp = (in.vbatValid && in.vbat > 20.0f) ? in.vbat : VBAT_DEFAULT_V;
+  const float vRamp = (in.vbatValid && isfinite(in.vbat) && in.vbat > 20.0f && in.vbat < 60.0f) ? in.vbat : VBAT_DEFAULT_V;
   const float upm = unitsPerMps(vRamp);
 
   // ---- Boot: Disable frames until both boards answer, then check for rolling ----
@@ -185,12 +185,15 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   // ---- Motor-board fault: a board stopped answering, or left/right speed far from the commanded split ----
   bool boardMissing = st.everLinked && !bothLinks;
   bool mismatch = false;
-  if (!st.boardsDisabled && bothLinks && vMs > WHEEL_CHECK_MIN_MPS) {
-    // Expected split = the kinematic one for the commanded curvature (|R| - |L| = v kappa track, both
-    // directions). Not the command itself: on the voltage-mode boards a yaw correction shows up as force,
-    // not as wheel speed, so comparing to the command would read a working closed-loop turn as a dead wheel.
-    float measDiff = fabsf(in.kmhR) / 3.6f - fabsf(in.kmhL) / 3.6f;
-    float expDiff = vMs * st.kappa * TRACK_M;
+  const float vLs = in.kmhL * BUS_KMH_SIGN_L / 3.6f, vRs = in.kmhR * BUS_KMH_SIGN_R / 3.6f;  // signed, + = forward
+  if (!st.boardsDisabled && bothLinks && fmaxf(fabsf(vLs), fabsf(vRs)) > WHEEL_CHECK_MIN_MPS) {
+    // Expected split = the kinematic one for the commanded curvature (vR - vL = v kappa track, signed with
+    // the direction of travel). Not the command itself: on the voltage-mode boards a yaw correction shows
+    // up as force, not as wheel speed. Signed (Dec 8): wheels spinning opposite ways are caught; gated on
+    // the faster wheel so a locked wheel at 4 mph (mean < 1 m/s) is caught too. Needs BUS_KMH_SIGN_L/R
+    // right (Dec 13 bench): a wrong sign trips a board fault on the first run (fails safe).
+    float measDiff = vRs - vLs;
+    float expDiff = ((st.vRef < 0.0f) ? -1.0f : 1.0f) * vMs * st.kappa * TRACK_M;
     mismatch = fabsf(measDiff - expDiff) > fmaxf(WHEEL_MISMATCH_MPS, WHEEL_MISMATCH_FRAC * vMs);
   }
   bool mismatchFault = st.wheelBad.update(mismatch, now, WHEEL_MISMATCH_MS);
@@ -225,7 +228,8 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   st.rest.update(readyButVolts && in.vbatValid, in.vbat, now);
   out.restValid = st.rest.valid;
   out.packTooFull = st.rest.valid && st.rest.avg > VBAT_ARM_MAX_V;
-  bool canArm = readyButVolts && st.rest.valid && !out.packTooFull;
+  // Also a dead pack: the 1 s rest average is ready before the 1.5 s low-battery debounce (Dec 8).
+  bool canArm = readyButVolts && st.rest.valid && !out.packTooFull && st.rest.avg >= VBAT_STOP_V;
   if (!st.armed && canArm) st.armed = true;
 
   // Direction: only at standstill
@@ -285,6 +289,8 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
     vNew = vTgt;
     if (fabsf(st.aRef) <= jerk * dt * 2.0f || vTgt == 0.0f) st.aRef = 0.0f;
   }
+  if (decelerating && st.vRef != 0.0f && vNew == 0.0f && st.aRef * st.vRef <= 0.0f) st.tail = true;
+  if (vNew != 0.0f || atRest) st.tail = false;
   st.vRef = vNew;
   st.decelPrev = decelerating;
   out.decelerating = decelerating;
@@ -296,10 +302,15 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   float leadUnits = 0.0f;
   float magCmd = fabsf(st.vRef) * upm;
   // Decel trim: real decel > 5 % over the requested decel for > 100 ms -> shrink the lead; creep back when under.
-  if (braking && bothLinks) {
+  // Not in fault stops (Dec 8): full pedal travel opens the e-stop chain and engages the scrub pads, so the
+  // extra decel there is the pads; trimming on it would cut regen during the stop and carry a too-small
+  // lead into later regen-only stops.
+  if (braking && bothLinks && !st.faultStop) {
     bool over = st.aEst > decelG * G_MPS2 * (1.0f + DECEL_TRIM_OVER_FRAC);
-    if (st.decelOver.update(over, now, DECEL_TRIM_OVER_MS))
+    if (st.decelOver.update(over, now, DECEL_TRIM_OVER_MS)) {
       st.leadScale = fmaxf(DECEL_TRIM_MIN, st.leadScale - DECEL_TRIM_DOWN_PER_S * dt);
+      st.decelSteady.update(false, now, DECEL_TRIM_SETTLE_MS);  // re-settle before any trim-up
+    }
     // Up only on the steady part of a stop and > 5 % under (Dec 7c fix): the profile has been at the full
     // requested decel for DECEL_TRIM_SETTLE_MS (motor + board lag over) and the command is not clipped at 0
     // (below ~0.8 m/s the lead can't act; the shorted-winding tail is always "under").
@@ -318,21 +329,49 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
     leadUnits = fabsf(st.aRef) / G_MPS2 * BRAKE_LEAD_PER_G * st.leadScale * VBAT_DEFAULT_V / vRamp;
     float leadCeil = BRAKE_CAP_CEILING_G * BRAKE_LEAD_PER_G * VBAT_DEFAULT_V / vRamp;
     float lo = fmaxf(0.0f, vMs * upm - leadCeil);  // wheel running ahead: braking current capped at the ceiling
-    magCmd = fminf(fmaxf(magCmd - leadUnits, lo), magCmd);  // never above the profile (no drive while braking)
+    // Upper bound (Dec 8): the measured wheel speed while both boards answer, else the profile. Never above
+    // the wheel = never driving against the pads or a slope; not capped at the profile any more, because
+    // when the wheel runs more than one ceiling lead ahead of the profile that cap overrode 'lo' and let the
+    // braking current exceed the 0.30 g ceiling. A stale reply (<= ~0.2 m/s high) only weakens braking;
+    // only a CRC-valid reply > 1.6 m/s too high could drive (the wheel-mismatch check covers one side).
+    float hi = bothLinks ? vMs * upm : magCmd;
+    float prof = magCmd;
+    magCmd = fminf(fmaxf(magCmd - leadUnits, lo), hi);
+    leadUnits = fmaxf(0.0f, prof - magCmd);  // lead actually applied (bounds the yaw-hold release below)
   } else if (st.vRef == 0.0f) {
     magCmd = 0.0f;
   }
   float base = signf(st.vRef) * fminf(magCmd, (float)BUS_MAX_SPEED);
   if (st.vRef == 0.0f) base = 0.0f;
+  // Tail (Dec 8): the profile has reached 0 but the wheels still roll (heavy rider, slope). A plain 0
+  // command is shorted-winding braking with current ~ wheel speed (above the ceiling at speed); instead
+  // keep braking at the requested decel's lead, referenced to the measured wheel speed. Only straight
+  // after a braking stop, only while both wheels still roll in the travel direction, never above them.
+  if (st.vRef == 0.0f && braking == false && st.tail) {
+    bool rolling = bothLinks && vMs > 0.05f && signf(vLs) == st.dirSign && signf(vRs) == st.dirSign;
+    if (!rolling || vTgt != 0.0f) {
+      st.tail = false;
+    } else {
+      leadUnits = fminf(decelG, capG) * BRAKE_LEAD_PER_G * st.leadScale * VBAT_DEFAULT_V / vRamp;  // decelG is in g
+      magCmd = fmaxf(0.0f, vMs * upm - leadUnits);
+      base = st.dirSign * fminf(magCmd, (float)BUS_MAX_SPEED);
+      braking = true;  // yaw hold may only reduce braking
+    }
+  }
   bool benchCoast = false;
 #if BENCH_REGEN_OFF
   // Bench only: pedal / lift slow-downs coast (command = measured wheel speed -> ~no motor current) so
   // the scrub pads do the braking. Faults, kill switch, low battery and reboot stops keep regen braking.
   // Never above the bench speed cap, never above the profile when it is still moving.
   out.regenOff = true;
-  if (!st.faultStop && !out.battStop && !st.rebootStop && (decelerating || (st.vRef == 0.0f && vMs > 0.05f))) {
-    float coast = fminf(vMs * upm, BENCH_SPEED_CAP_MPH * MPS_PER_MPH * upm);
-    base = (st.vRef != 0.0f ? signf(st.vRef) : st.dirSign) * coast;
+  // Dec 8: only while armed (a pushed, disarmed kart gets 0 like a ride build), and only while both wheels
+  // roll in the travel direction (never a command against the roll). Each wheel gets its own measured
+  // speed (zero current on both sides in a turn), capped at the bench speed.
+  const float travel = st.vRef != 0.0f ? signf(st.vRef) : st.dirSign;
+  bool coastOk = st.armed && !st.faultStop && !out.battStop && !st.rebootStop && bothLinks &&
+                 signf(vLs) == travel && signf(vRs) == travel;
+  if (coastOk && (decelerating || (st.vRef == 0.0f && vMs > 0.05f))) {
+    base = travel;  // non-zero marker; the per-wheel commands are set after the mix
     braking = false;
     leadUnits = 0.0f;
     benchCoast = true;  // and no yaw correction: lowering one side would regen it
@@ -356,7 +395,7 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   if (st.yawClosedLoop) {
     // PI on the yaw rate, output m/s per side on top of the curvature split.
     clampFrac = YAW_CL_CLAMP_FRAC;
-    if (!gyroUse || st.faultStop) st.yawI = 0.0f;
+    if (!gyroUse || st.faultStop || braking) st.yawI = 0.0f;  // Dec 8: no stored turn integral in a stop
     if (gyroUse) {
       float uMax = clampFrac * fabsf(base) / upm;
       float p = YAW_CL_KP * yawErr;
@@ -387,11 +426,20 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
     }
   }
   float peak = fmaxf(fabsf(lf), fabsf(rf));
-  if (peak > (float)BUS_MAX_SPEED) {
+  // Scale both only when driving; while braking each side is clamped alone, so a released (raised) side
+  // can never pull the other side down into more braking (Dec 8).
+  if (peak > (float)BUS_MAX_SPEED && !braking) {
     float k = (float)BUS_MAX_SPEED / peak;
     lf *= k;
     rf *= k;
   }
+#if BENCH_REGEN_OFF
+  if (benchCoast) {
+    const float capU = BENCH_SPEED_CAP_MPH * MPS_PER_MPH * upm;
+    lf = travel * fminf(fabsf(vLs) * upm, capU);
+    rf = travel * fminf(fabsf(vRs) * upm, capU);
+  }
+#endif
   out.cmdL = (int16_t)lroundf(clampf(lf, -(float)BUS_MAX_SPEED, (float)BUS_MAX_SPEED));
   out.cmdR = (int16_t)lroundf(clampf(rf, -(float)BUS_MAX_SPEED, (float)BUS_MAX_SPEED));
   st.prevCmdL = out.cmdL;

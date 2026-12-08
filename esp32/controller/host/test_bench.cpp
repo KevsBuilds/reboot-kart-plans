@@ -94,6 +94,49 @@ int main() {
     }
     CHECK(below);
   }
+  // Dec 8: disarmed kart pushed -> no coast (0, as in a ride build)
+  {
+    Rig r;
+    r.in.estop = true;  // keeps it disarmed
+    r.vw = 1.0f;
+    for (int i = 0; i < 10; i++) r.step();
+    CHECK(!r.st.armed && r.out.cmdL == 0 && r.out.cmdR == 0);
+  }
+  // Dec 8: armed, wheels rolling against the travel direction -> no coast command against the roll
+  {
+    Rig r;
+    for (int i = 0; i < 30; i++) r.step();
+    r.in.thr = 1.0f;
+    for (int i = 0; i < 100; i++) {
+      r.step();
+      r.vw = r.st.vRef;
+    }
+    r.in.thr = 0.0f;
+    r.in.brk = 1.0f;
+    r.vw = -1.0f;  // rolling backward
+    r.step();
+    CHECK(!(r.out.cmdL > 0 && r.out.cmdR > 0 && r.out.regenOff && r.out.cmdL == (int16_t)lroundf(1.0f * upm)));
+    CHECK(r.out.cmdL >= 0);  // never a backward drive command either
+  }
+  // Dec 8: coasting in a turn -> each wheel gets its own measured speed
+  {
+    Rig r;
+    for (int i = 0; i < 30; i++) r.step();
+    r.in.thr = 1.0f;
+    for (int i = 0; i < 100; i++) {
+      r.step();
+      r.vw = r.st.vRef;
+    }
+    r.in.thr = 0.0f;
+    r.in.brk = 1.0f;
+    float vl = 1.0f, vr = 1.2f;
+    r.in.kmhL = BUS_KMH_SIGN_L * vl * 3.6f;
+    r.in.kmhR = BUS_KMH_SIGN_R * vr * 3.6f;
+    r.t += CMD_PERIOD_MS;
+    r.in.nowMs = r.t;
+    controlStep(r.st, r.in, r.out);
+    CHECK(std::abs(r.out.cmdL - (int)lroundf(vl * upm)) <= 1 && std::abs(r.out.cmdR - (int)lroundf(vr * upm)) <= 1);
+  }
   std::printf("bench: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

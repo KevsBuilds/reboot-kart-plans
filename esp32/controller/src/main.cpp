@@ -88,7 +88,8 @@ static void pollBusReplies() {
     if (crc16(buf, 13) != got) continue;
     fb[id].kmh = (int16_t)(buf[3] | (buf[4] << 8)) / 100.0f;
     fb[id].volts = (uint16_t)(buf[5] | (buf[6] << 8)) / 100.0f;
-    fb[id].lastMs = millis();
+    uint32_t m = millis();
+    fb[id].lastMs = m ? m : 1;  // 0 means never heard: avoid it at the 49.7-day millis() wrap (Dec 8)
   }
 }
 
@@ -193,7 +194,9 @@ void loop() {
       in.kmhL = fb[ID_LEFT].kmh;
       in.kmhR = fb[ID_RIGHT].kmh;
       in.vbat = fb[ID_LEFT].volts;  // master only (SPEC)
-      in.vbatValid = linkL && now > VBAT_IGNORE_MS;
+      static bool vbatSettled = false;  // latched, so the millis() wrap can't re-open the ignore window
+      if (now > VBAT_IGNORE_MS) vbatSettled = true;
+      in.vbatValid = linkL && vbatSettled;
       in.steerDeg = steerWheelDeg();
       in.steerFault = steerFault(now);
       in.gyroOk = gyroOk();

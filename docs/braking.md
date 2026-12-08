@@ -58,6 +58,27 @@ Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed v
 - **Re-arm** after any other fault: stopped (profile 0, both wheels < 0.1 km/h) + throttle released + fresh resting-voltage check. Arming at boot now waits ~11 s (10 s for the board's voltage reading + 1 s average).
 - **I2C:** any error -> bus recovery (9 SCL clocks, STOP, re-init), counted as `i2cErr=` in the log; not a fault by itself.
 
+## Dec 8: fixes from the Gemini review (decided by Claude, delegated by Kevin)
+Gemini reviewed 297fe47; every finding was checked against the code and the sim before changing anything. Applied:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | **Decel trim ran during fault stops.** Full pedal opens the e-stop chain *and* engages the scrub pads, so the trim read pads + regen as overshoot and cut the regen lead within ~0.5 s: the pads added almost nothing, and the small lead carried into later stops. (Confirmed in the sim.) | No trim while `faultStop`; trim-down also restarts the trim-up settle timer. |
+| 2 | **Motor could drive against the pads** near the end of a pad stop (sim: +10 to +17 units, ~1.7 A, 120 lb, pads mu 0.5). | While braking, the command is never above the measured wheel speed (both boards answering). |
+| 3 | **Ceiling current clamp overridden by the profile cap**: once the wheel ran > 1 ceiling lead (~1.6 m/s) ahead of the profile, and when the profile hit 0 with the wheels still rolling, braking current exceeded the 0.30 g ceiling. | Upper bound = measured wheel (profile only if a board is silent). New **tail**: after a braking profile reaches 0, the wheels keep braking at the requested decel's lead referenced to the wheel, only while both roll in the travel direction. (Gemini's own fix, a floor on the profile, was not used: a stuck-high speed reading would have kept the kart from ever stopping.) |
+| 4 | **Wheel-mismatch check missed** a locked wheel at 4 mph (mean < 1 m/s) and wheels spinning opposite ways (magnitudes). | Signed speeds (`BUS_KMH_SIGN_L/R`, Dec 13 bench check: a wrong sign = board fault on the first run, fails safe), gated on the faster wheel. |
+| 5 | While braking, a yaw-released wheel above 1000 scaled both wheels down (more braking on the other). | No common scaling while braking; each side clamped alone. |
+| 6 | Yaw release could use the nominal lead even when the clamp had already removed it. | Release bounded by the lead actually applied. |
+| 7 | Closed-loop yaw integrator kept through a stop. | Reset while braking (mode still off by default). |
+| 8 | **Dead pack (< 34.8 V) could arm for ~0.5 s** (1 s rest average vs 1.5 s debounce). | Arming also needs the rest average >= 34.8 V. |
+| 9 | **Bench build drove the motors when the disarmed kart was pushed**, and against the roll if pushed backward; coast used the mean speed in a turn. | Coast only while armed and both wheels roll in the travel direction; each wheel gets its own measured speed. |
+| 10 | NaN/Inf inputs; `millis()` wrap could latch a false board fault (~1 ms window every 49.7 days). | NaN-safe clamp, non-finite brake = brake, voltage sanity 20-60 V; `lastMs` never 0; voltage-ignore window latched. |
+| 13 | **HX711 zeroed on its first sample** (a foot on the pedal at power-up became zero). | Zero = 0.5 s average that must stay within 2 % of full scale, else the window restarts; brake reads as a fault (no arming) until then. A perfectly still foot can't be detected: the logged zero is checked on the bench. |
+
+Not changed: timers fire one 50 ms tick after the limit (matches "for > X ms"); brownout reboot still doesn't need the manual reset (brownouts happen at battery connect); the 48 in sim wheelbase is Kevin's h/L figure. Sim: pad runs now open the e-stop chain. New tests for 1-4, 8-10 (`make -C esp32/controller/host test`: 1232 + 12 checks).
+
+Sim effect ([`sim-results-dec8.md`](../esp32/controller/host/sim-results-dec8.md)): regen-only stops unchanged (200 lb still 12.1 ft from 7 mph, 15.2 ft from 8 mph: the open issue stands); pad stops 0.1-0.8 ft shorter because regen now keeps working with the pads (e.g. mu 0.45, 200 lb, 10 mph, pads mu 0.5: 14.8 -> 13.9 ft).
+
 ## Stop targets (approved Dec 7, Dec 7c): regen only
 **The scrub pads never count toward a stop target.** Targets are electronic (regen) braking alone, full pedal or kill switch:
 

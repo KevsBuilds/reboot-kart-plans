@@ -607,6 +607,106 @@ static void testLeadBoot() {
   CHECK(r.st.leadScale > LEAD_SCALE_BOOT && r.st.leadScale <= 1.0f);
 }
 
+// Wheels slow at 'gain' x the profile rate, then (tail) keep rolling at 'tailDecel' m/s^2 after the profile hits 0
+static void runPlant2(Rig &r, float gain, float tailDecel, int n, bool &okAbove, bool &okCeil) {
+  r.follow = false;
+  float v = r.out.vMs;
+  float upm = unitsPerMps(r.in.vbat);
+  float leadCeil = BRAKE_CAP_CEILING_G * BRAKE_LEAD_PER_G * VBAT_DEFAULT_V / r.in.vbat;
+  for (int i = 0; i < n && v > 0.0f; i++) {
+    r.setWheels(v);
+    r.step();
+    float wU = v * upm;
+    if (r.out.cmdL > wU + 1.0f || r.out.cmdR > wU + 1.0f) okAbove = false;            // motor driving
+    if (v > 0.1f && (r.out.cmdL < wU - leadCeil - 2.0f || r.out.cmdR < wU - leadCeil - 2.0f)) {
+      if (okCeil) std::printf("  ceil: step %d v=%.3f wU=%.0f cmd=%d vRef=%.3f aRef=%.2f tail=%d braking=%d st=%s\n", i, v, wU, r.out.cmdL, r.st.vRef, r.st.aRef, r.st.tail, r.out.braking, r.out.status);
+      okCeil = false;  // over ceiling
+    }
+    float a = r.st.vRef != 0.0f ? gain * std::fabs(r.st.aRef) : tailDecel;
+    v = std::fmax(0.0f, v - a * CMD_PERIOD_S);
+  }
+}
+
+static void testDec8Fixes() {
+  {  // F1: no trim in a fault stop (pads + e-stop chain) even when the kart decelerates 40 % harder
+    Rig r;
+    r.cruise(3.5f);
+    float s0 = r.st.leadScale;
+    r.in.estop = true;
+    runPlant(r, 1.4f, 60);
+    CHECK(r.st.leadScale == s0);
+  }
+  {  // F2: pads slow the wheels 1.8x faster than the profile -> never a command above the wheel speed
+    Rig r;
+    r.cruise(3.5f);
+    r.in.brk = 1.0f;
+    bool okAbove = true, okCeil = true;
+    runPlant2(r, 1.8f, 1.0f, 200, okAbove, okCeil);
+    CHECK(okAbove);
+  }
+  {  // F3: heavy kart / slope: wheels lag the profile -> after the profile hits 0 the command keeps braking
+     //     referenced to the wheel, current never above the ceiling, never above the wheel
+    Rig r;
+    r.cruise(3.5f);
+    r.in.brk = 1.0f;
+    bool okAbove = true, okCeil = true;
+    runPlant2(r, 0.5f, 0.6f, 300, okAbove, okCeil);
+    CHECK(okAbove);
+    CHECK(okCeil);
+    CHECK(!r.st.tail);
+  }
+  {  // F3: tail never commands against the roll (pushed backward after a stop)
+    Rig r;
+    r.cruise(3.5f);
+    r.in.brk = 1.0f;
+    r.run(4000);
+    r.follow = false;
+    r.st.tail = true;  // worst case: flag still set
+    r.setWheels(-1.0f);
+    r.step();
+    CHECK(r.out.cmdL == 0 && r.out.cmdR == 0 && !r.st.tail);
+  }
+  {  // F4: locked wheel at 4 mph (mean speed < 1 m/s) -> board fault
+    Rig r;
+    r.st.mode = 0;
+    r.cruise(1.79f, 0);
+    r.follow = false;
+    r.in.kmhL = 0.0f;
+    r.in.kmhR = BUS_KMH_SIGN_R * 1.79f * 3.6f;
+    r.run(450);
+    CHECK(r.out.disable && r.st.manualReset);
+  }
+  {  // F4: wheels spinning opposite ways (same magnitude) -> board fault
+    Rig r;
+    r.cruise(2.0f, 1);
+    r.follow = false;
+    r.in.kmhL = BUS_KMH_SIGN_L * 2.0f * 3.6f;
+    r.in.kmhR = -BUS_KMH_SIGN_R * 2.0f * 3.6f;
+    r.run(450);
+    CHECK(r.out.disable);
+  }
+  {  // F8: dead pack never arms, even in the 0.5 s before the low-battery debounce
+    Rig r;
+    r.in.vbat = 34.0f;
+    bool everArmed = false;
+    for (int i = 0; i < 60; i++) {
+      r.step();
+      if (r.st.armed) everArmed = true;
+    }
+    CHECK(!everArmed);
+  }
+  {  // F10: non-finite brake reads as brake; non-finite voltage falls back to the default
+    float upm = unitsPerMps(40.0f);
+    CHECK(brakeOverridesThrottle(NAN) && brakeOverridesThrottle(INFINITY));
+    CHECK(throttleTargetMps(true, 1.0f, NAN, 8.0f, 1.0f, upm) == 0.0f);
+    Rig r;
+    r.cruise(3.0f);
+    r.in.vbat = NAN;
+    r.run(500);
+    CHECK(std::isfinite(r.st.vRef) && std::abs(r.out.cmdL) <= BUS_MAX_SPEED);
+  }
+}
+
 int main() {
   testEllipse();
   testCurvature();
@@ -624,6 +724,7 @@ int main() {
   testBrakeCapRuntime();
   testSpeedModes();
   testLeadBoot();
+  testDec8Fixes();
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

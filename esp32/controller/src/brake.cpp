@@ -62,9 +62,32 @@ float brakeReadNormalized(bool *fault) {
       }
       prevSampleMs = now;
     }
-    if (!tared) {  // first sample = zero (foot off the pedal at power-up)
-      tareCounts = raw;
-      tared = true;
+    if (!tared) {
+      // Zero = average of HX711_TARE_MS of samples that stay within HX711_TARE_SPREAD (Dec 8; was the first
+      // sample). A foot moving on the pedal restarts the window; until it settles the brake reads as a
+      // fault (full brake, no arming). A foot resting perfectly still at power-up can't be told apart from
+      // zero: the bench sheet checks the zero against the logged value.
+      static int64_t tareSum = 0;
+      static int32_t tareMin = 0, tareMax = 0;
+      static uint16_t tareN = 0;
+      static uint32_t tareStartMs = 0;
+      if (tareN == 0) {
+        tareSum = 0;
+        tareMin = tareMax = raw;
+        tareStartMs = now;
+      }
+      tareSum += raw;
+      tareN++;
+      if (raw < tareMin) tareMin = raw;
+      if (raw > tareMax) tareMax = raw;
+      if (tareMax - tareMin > HX711_TARE_SPREAD) {
+        tareN = 0;  // moving: start over
+      } else if (now - tareStartMs >= HX711_TARE_MS) {
+        tareCounts = (int32_t)(tareSum / tareN);
+        tared = true;
+        Serial.printf("brake: HX711 zero %ld (%u samples, spread %ld)\n", (long)tareCounts, tareN,
+                      (long)(tareMax - tareMin));
+      }
     }
     float norm = (float)(raw - tareCounts) / (float)HX711_FULL_SCALE;
     if (norm < 0.0f) norm = 0.0f;

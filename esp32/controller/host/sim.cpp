@@ -159,7 +159,12 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
       headingAtEvent = psi;
       xE = X;
       yE = Y;
-      if (cs == FULL_BRAKE) in.brk = 1.0f;
+      // Full pedal travel engages the scrub pads AND opens the end-of-travel switch in the e-stop chain
+      // (CLAUDE.md), so a pad stop is a fault stop on the real kart (Dec 8).
+      if (cs == FULL_BRAKE) {
+        in.brk = 1.0f;
+        if (gOpt.padMu > 0) in.estop = true;
+      }
       if (cs == KILL) in.estop = true;
       if (cs == FAULT_TURN) in.steerFault = true;
     }

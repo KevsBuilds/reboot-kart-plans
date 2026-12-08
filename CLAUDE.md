@@ -15,6 +15,7 @@ Approved by Kevin Dec 7. **All limits in `esp32/controller/src/limits.h`** (unit
 | Stop targets (7c) | **regen only, pads never count**: normal 7 mph <= 12 ft, sport 8 mph <= 15 ft; Feb 7 = 20 stops from 7 mph <= 12 ft, lightest + heaviest rider |
 | Brake lead (7c) | trim starts at **0.85** each boot; trim-up only on the steady part of a stop |
 | Bench flag (7c) | `pio run -e bench_regen_off`: pedal/lift coast (pads only), 3 mph cap, faults still regen; refused in ride builds |
+| Review fixes (Dec 8) | Gemini review checked + applied: no decel trim in fault/pad stops, braking never above wheel speed, current-limited stop tail, signed wheel-mismatch, dead-pack arm block, bench coast only armed/with the roll, HX711 0.5 s zero, NaN/millis-wrap hardening ([details](docs/braking.md#dec-8-fixes-from-the-gemini-review-decided-by-claude-delegated-by-kevin)) |
 | Pedal brake | 0.08-0.30 -> **0.10-0.18 g** proportional (min 0.10 in 7b) |
 | Fault / kill switch decel | 0.30 -> **0.18 g**, always ramped |
 | Lift-off / low-battery stop / reboot-while-rolling stop | 0.10 / 0.10 / (new) **0.10 g** |

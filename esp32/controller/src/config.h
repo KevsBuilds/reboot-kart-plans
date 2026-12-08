@@ -36,6 +36,8 @@ static const float THR_ACTIVE_MAX_V  = 2.20f;
 static const uint32_t HX711_TIMEOUT_MS    = 100;
 static const uint32_t HX711_EXPECT_MS     = 20;      // 80 Hz RATE mod -> 12.5 ms; warn at boot if slower than this
 static const int32_t  HX711_FULL_SCALE    = 200000;  // placeholder until Dec 13 bench cal
+static const uint32_t HX711_TARE_MS       = 500;     // zero = average over this window at power-up (Dec 8; was 1 sample)
+static const int32_t  HX711_TARE_SPREAD   = HX711_FULL_SCALE / 50;  // window restarts if it moves > 2 % (foot on pedal)
 static const float    BRK_HALL_MIN_V      = 0.45f;   // placeholder until Dec 13 bench cal
 static const float    BRK_HALL_MAX_V      = 2.20f;
 
