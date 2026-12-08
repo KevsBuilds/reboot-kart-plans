@@ -1,6 +1,6 @@
 # ELEC-dump-circuit — regen dump (brake chopper) spec
 
-**SAFETY-CRITICAL. Design only: not built, not bench-tested. Rev B (Dec 8, 2026) = rev A (Dec 7, approved:
+**SAFETY-CRITICAL. Design only: not built, not bench-tested. Rev B2 safety values approved by Kevin Dec 8. Rev B (Dec 8, 2026) = rev A (Dec 7, approved:
 current-sense timer, charger rule, thermal-model timer) + the fixes from the Gemini review (§13). Rev B2 (Dec 8) = second review + Kevin-approved cost cuts (§13b).**
 KiCad 10 schematic `ELEC-dump-circuit.kicad_sch` (ERC 0 errors / 0 warnings), `BOM.csv`, no PCB layout.
 All through-hole except the off-board load resistors and heatsink hardware.
@@ -433,13 +433,13 @@ check TP4 = 5.000 V ±5 mV at each service.
 - Regen into a connected, nearly full pack can still cross 43.47 V while braking; the dump then shares the
   regen (intended). The Feb 7 INA228 `pk=` log shows how often.
 
-**Rev B (Dec 8), from the Gemini review (§13). New safety values for Kevin to confirm:** V_OFF 42.50 → 41.60 V
+**Rev B (Dec 8), from the Gemini review (§13). Safety values approved by Kevin Dec 8:** V_OFF 42.50 → 41.60 V
 (R7 73.2k, R9 196k), RL 2 × 3R → 4 × 5R6, timer C12/R23/R31 (fast end 3.5 → 3.4 s, slow end 100 → ~190 W),
 R25 470 → 1.0k, latch SET source (Q7), G-S zeners, fusible R18.
 
 **Rev B2 (Dec 8), approved by Kevin:** U4 TC4422 → MCP1407-E/P; no Keystone test points (wire loops); no optos;
 FET heatsink, resistor plate, cage, wire and lugs from salvage/shop stock at $0 (minimum specs in BOM.csv).
-New safety value for Kevin to confirm: **R20 100k → 15k** (Q5 threshold, §6).
+Safety value approved by Kevin Dec 8: **R20 100k → 15k** (Q5 threshold, §6).
 
 **Before ordering (by Dec 18):**
 1. **HSC100 overload: re-checked Dec 8 (§4).** Source: TE/Tyco "Aluminium Housed Power Resistors Type HS Series",
@@ -600,5 +600,4 @@ Every claim was checked against our schematic first; refdes in the review matche
 | 9 | Option B 3 × 100 W, 4.7–5 Ω | prepared, not applied | §10b, `calc/timer_tune.py` "optB" | total $129.77 (A) vs ≈ $111.79 (B); bus 47.3 → 50.1 V at 1.6 kW |
 
 **Sign-off (Dec 8):** Gemini reviewed rev B2 (`9b6259a`) and signed off: "approved to order". Two build notes added
-from that review (§10a: resistor-plate spacers/air gap, MCP1407 paired pins). The rev B / B2 safety values in §10 are
-**still pending Kevin's explicit confirmation**.
+from that review (§10a: resistor-plate spacers/air gap, MCP1407 paired pins). The rev B / B2 safety values in §10 were **approved by Kevin Dec 8** (in chat, after the sign-off).
