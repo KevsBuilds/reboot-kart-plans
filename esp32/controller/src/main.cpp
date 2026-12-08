@@ -11,7 +11,8 @@
 //  - Arming: both boards answering, no fault, throttle released, wheels stopped, and the master's
 //    resting voltage (1 s average, stopped) <= 40.8 V, else "PACK TOO FULL".
 //  - Every slow-down is a jerk-limited profile (1.5 g/s pedal / faults / low battery, 0.5 g/s lift, governor,
-//    reboot stop and acceleration), with a closed-loop decel trim on the brake lead: pedal 0.10-0.18 g, lift / governor 0.10 g,
+//    reboot stop and acceleration), with a closed-loop decel trim on the brake lead (starts at 0.85 each boot):
+//    pedal 0.10-0.18 g, lift / governor 0.10 g,
 //    low battery 0.10 g, faults and kill switch 0.18 g. Never an instant 0. Brake > 5 % overrides
 //    throttle (throttleTargetMps(), the only source of a speed target).
 //  - Hard faults (ramped stop, curvature slews to straight): e-stop / kill / end-of-travel switch,
@@ -21,6 +22,8 @@
 //    > 0.3 s): Disable bit to BOTH boards, latched until the manual reset.
 //  - Steering: kappa capped by TURN_CAP_G / max(v,1)^2 and the 30 deg lock, shrunk by the braking
 //    friction ellipse (braking wins), slewed at 0.9 1/m/s. Yaw hold only reduces braking while braking.
+//  - Speed modes 4 / 7 / 8 mph (sport 8 since Dec 7c); SPEED_CAP_MPH 10 is only a ceiling.
+//    Bench build BENCH_REGEN_OFF (pio env bench_regen_off): pedal/lift coast, 3 mph cap, never a ride build.
 //  - Battery (debounced 1.5 s): < 37.2 warn, < 36.0 limp 4 mph, < 34.8 stop; sport locked > 42 V;
 //    peak voltage logged, flagged > 43.5 V.
 
@@ -148,8 +151,14 @@ void setup() {
   if (esp_task_wdt_reconfigure(&wdt) != ESP_OK) Serial.println("WARNING: task watchdog reconfigure failed");
   enableLoopWDT();
 
-  Serial.printf("Reboot Kart controller (BRAKE_INPUT=%s, cap %.0f mph). Disarmed; waiting for both boards.\n",
-                BRAKE_INPUT == BRAKE_INPUT_LOADCELL ? "LOADCELL" : "HALL", SPEED_CAP_MPH);
+  Serial.printf("Reboot Kart controller (BRAKE_INPUT=%s). Modes: beginner %.0f / normal %.0f / sport %.0f mph "
+                "(ceiling %.0f). Disarmed; waiting for both boards.\n",
+                BRAKE_INPUT == BRAKE_INPUT_LOADCELL ? "LOADCELL" : "HALL", ctl.modeCapMph[0], ctl.modeCapMph[1],
+                ctl.modeCapMph[2], SPEED_CAP_MPH);
+#if BENCH_REGEN_OFF
+  Serial.printf("*** BENCH BUILD: REGEN OFF for pedal/lift (scrub pads only), all modes %.0f mph. NOT FOR RIDING. ***\n",
+                BENCH_SPEED_CAP_MPH);
+#endif
 }
 
 void loop() {
@@ -213,10 +222,11 @@ void loop() {
 
   if (now - lastPrintMs >= 200) {  // ~300 chars at 115200 = 26 ms of TX buffer, well under the 1 s watchdog
     lastPrintMs = now;
-    Serial.printf("%s mode=%.0fmph thr=%.2f brk=%.2f dec=%.2fg vref=%.2f | estop=%d thrF=%d brkF=%d L%d R%d yawF=%d bdF=%d "
+    static const char *const MODE_NAME[NUM_SPEED_MODES] = {"BEG", "NORM", "SPORT"};
+    Serial.printf("%s%s %s %.0fmph thr=%.2f brk=%.2f dec=%.2fg vref=%.2f | estop=%d thrF=%d brkF=%d L%d R%d yawF=%d bdF=%d "
                   "vbat=%.1f rest=%s pk=%.1f%s%s | km/h L%.1f R%.1f | k=%.3f/%.3f lim=%.3f yaw=%.2f/%.2f gyro=%d stF=%d "
                   "i2cErr=%u trim=%.2f aEst=%.3f yaw=%s lt=%c L%d R%d%s\n",
-                  out.status, SPEED_MODES_MPH[ctl.mode], thr, brk, out.decelG, ctl.vRef, estop, thrFault, brkFault,
+                  BENCH_REGEN_OFF ? "[BENCH REGEN OFF] " : "", out.status, MODE_NAME[ctl.mode], ctl.modeCapMph[ctl.mode], thr, brk, out.decelG, ctl.vRef, estop, thrFault, brkFault,
                   boardLink(ID_LEFT, now), boardLink(ID_RIGHT, now), out.yawFault, out.boardFault,
                   fb[ID_LEFT].volts, out.restValid ? (out.packTooFull ? "FULL" : "ok") : "--", ctl.vbatPeak,
                   ctl.vbatPeak > VBAT_PEAK_FLAG_V ? " PEAK>43.5!" : "",

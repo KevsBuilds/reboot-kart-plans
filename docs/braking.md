@@ -10,6 +10,9 @@ Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed v
 | Constant (limits.h) | Old (Dec 2) | New | Notes |
 |---|---|---|---|
 | `BRAKE_PEDAL_MAX_G` | 0.30 (`BRAKE_MAX_G`) | **0.18**, approved Dec 7 | proportional pedal |
+| `LEAD_SCALE_BOOT` | 1.0 (7b) | **0.85**, approved Dec 7 (7c) | decel trim start each boot; trim-up gated by `DECEL_TRIM_SETTLE_MS` 300 (7c fix) |
+| `SPEED_MODES_MPH` | 4 / 7 / 10 | **4 / 7 / 8**, approved Dec 7 (7c) | `SPEED_CAP_MPH` 10 = ceiling only |
+| `BENCH_REGEN_OFF` | none | **0 (flag)**, approved Dec 7 (7c) | bench env only, 3 mph cap; refused in ride builds |
 | `BRAKE_PEDAL_MIN_G` | 0.08 (`BRAKE_MIN_G`) | **0.10**, approved Dec 7 (7b) | a light press is never weaker than lift-off (static_assert) |
 | `FAULT_DECEL_G` | 0.30 | **0.18**, approved Dec 7 | every hard fault + kill switch / e-stop; always ramped |
 | `LIFT_DECEL_G` | 0.10 | 0.10, approved Dec 7 | throttle lift, overspeed governor |
@@ -54,6 +57,33 @@ Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed v
 - **ESP32 reboot.** Disable frames until both boards answer (a board only replies to a frame); if > 0.5 mph, a 0.10 g stop in the direction both replies agree on (if they disagree: boards stay disabled, manual reset); stays stopped until speed 0 and throttle 0. `esp_reset_reason()` logged every boot; watchdog/panic -> manual reset. `enableLoopWDT()` added (5 s).
 - **Re-arm** after any other fault: stopped (profile 0, both wheels < 0.1 km/h) + throttle released + fresh resting-voltage check. Arming at boot now waits ~11 s (10 s for the board's voltage reading + 1 s average).
 - **I2C:** any error -> bus recovery (9 SCL clocks, STOP, re-init), counted as `i2cErr=` in the log; not a fault by itself.
+
+## Stop targets (approved Dec 7, Dec 7c): regen only
+**The scrub pads never count toward a stop target.** Targets are electronic (regen) braking alone, full pedal or kill switch:
+
+| Mode | From | Target |
+|---|---|---|
+| Normal | 7 mph | <= 12 ft |
+| Sport | 8 mph | <= 15 ft |
+
+Sport is **8 mph** (Dec 7c; was 10). `SPEED_CAP_MPH` 10 stays only as a ceiling (no mode cap can exceed it); 10 mph = possible later unlock, not a target. **Feb 7 acceptance:** 20 stops from 7 mph, full pedal, each <= 12 ft, with the lightest **and** the heaviest rider.
+
+## Dec 7c follow-up (approved Dec 7)
+- **Brake-lead scale starts at 0.85 every boot** (`LEAD_SCALE_BOOT`; was 1.0); the decel trim learns from there.
+- **Trim fix (found while re-running, not in the brief; check it):** the trim's "back up when under" counted the jerk ramp-in, the ~0.3 s motor/board lag and the low-speed tail (command already 0), where real decel is always below the request; so the scale crept up inside every stop and the *next* stop overshot (120 lb: 0.190-0.197 g). Now it scales up only after the profile has held full decel for 300 ms (`DECEL_TRIM_SETTLE_MS`), while the command is not clipped at 0, and only if > 5 % under (symmetric deadband).
+- **Sport 8 mph**: `SPEED_MODES_MPH` 4 / 7 / 8; `static_assert` that sport = 8 and every mode <= `SPEED_CAP_MPH`; mode caps live in `CtrlState::modeCapMph` (`controlSetModeCap()` clamps to the ceiling; the sim uses it for 10 mph what-ifs). Serial dashboard prints the mode name and cap (`BEG 4mph` / `NORM 7mph` / `SPORT 8mph`) and the boot banner lists all three plus the ceiling.
+- **`BENCH_REGEN_OFF` test build** (`pio run -e bench_regen_off`, default off): pedal and throttle-lift slow-downs coast (command = measured wheel speed, capped at 3 mph, no yaw correction) so the scrub pads can be tested at walking pace; every mode is capped at `BENCH_SPEED_CAP_MPH` 3 mph; hard faults, the kill switch, low-battery and reboot stops **still regen-brake**. `params.h` refuses to compile it without `BENCH_BUILD` or inside a ride build (`REKART_RIDE_BUILD`, set by `loadcell` / `hall`); `make -C esp32/controller/host test` checks all three refusals. Banner + every status line say `BENCH REGEN OFF ... NOT FOR RIDING`.
+
+### Sim, Dec 7c (full table: [`sim-results-dec7c.md`](../esp32/controller/host/sim-results-dec7c.md))
+First stop after boot, full brake, mu 0.45 (identical within 0.1 ft at mu 0.35 / 0.55; kill switch the same; fault mid-turn +0.1 ft):
+
+| Rider | 4 mph: peak g / ft | 7 mph: peak g / ft (<= 12) | 8 mph: peak g / ft (<= 15) | 10 mph what-if |
+|---|---|---|---|---|
+| 120 lb | 0.190 / 4.1 | 0.186 / **10.7 OK** | 0.185 / **13.7 OK** | 0.185 / 20.8 |
+| 200 lb | 0.168 / 4.9 | 0.181 / **12.1 MISS (+0.1)** | 0.182 / **15.2 MISS (+0.2)** | 0.183 / 22.6 |
+
+- **Decel trim goal (<= 0.189 g):** met for 120 lb from 7, 8 and 10 mph on the first stop and every later one (0.185-0.186 g); 4 mph peaks 0.190 g (the stop is shorter than the 100 ms trim window). 200 lb never exceeds 0.183 g. The scale ends a stop at 0.85 (120 lb) / 0.86-0.88 (200 lb).
+- **The 200 lb rider misses both regen-only targets by 0.1-0.2 ft** at the 0.18 g cap: the 0.85 boot lead makes a heavy rider lag the profile (it was 11.5 / 14.6 ft with the lead at 1.0 in Dec 7b). That is inside sim error, but the Feb 7 heaviest-rider run has no margin. Options: boot scale 0.9-1.0 for heavier riders (light-rider first stop overshoots again), a faster trim-up, or a cap slightly above 0.18 g. Needs Kevin's call.
 
 ## Dec 7b follow-up (approved Dec 7)
 - **Jerk split:** 1.5 g/s for the pedal, kill switch / faults and the low-battery stop; 0.5 g/s for acceleration, throttle lift, governor and the reboot-while-rolling stop.
@@ -123,8 +153,8 @@ Host build of the real controller code + kart model (`esp32/controller/host/sim.
 - **Steady-turn tracking:** with voltage-mode PWM boards (~133 N per m/s of speed error per wheel) the open-loop mix plus the 10 % yaw-hold clamp holds only **38 % (4 mph) down to 13 % (10 mph)** of the commanded lateral g; the yaw-mismatch fault (conservative band) does not trip on this. Steering will feel weak at speed until `YAW_KP` / `YAW_CORR_MAX` are tuned (Jan 10 / Feb 7) or the boards run speed mode.
 - Low speed: below ~1 m/s the braking command reaches 0 (shorted-winding braking), so the last ~0.5 ft is a slow exponential tail; "time" in the full table includes it.
 
-## Speed cap: 10 mph (Dec 2 evening)
-Sport is **10 mph, hard cap 10** (was 12). Loaded top speed is only ~11 mph anyway (12 only on a fresh charge, when sport is locked above 42 V). Dec 2 host sim at the old 0.30 g limits (**superseded by the Dec 7 sim above**):
+## Speed cap: 10 mph (Dec 2 evening; sport superseded Dec 7c: sport 8 mph, 10 = ceiling only)
+Sport was **10 mph, hard cap 10** (was 12). Loaded top speed is only ~11 mph anyway (12 only on a fresh charge, when sport is locked above 42 V). Dec 2 host sim at the old 0.30 g limits (**superseded by the Dec 7 sim above**):
 
 | From 10 mph | Regen only | With scrub pads |
 |---|---|---|
@@ -132,7 +162,7 @@ Sport is **10 mph, hard cap 10** (was 12). Loaded top speed is only ~11 mph anyw
 | 360 lb (heaviest rider) | ~15 ft | ~11 ft |
 
 From 12 mph the heaviest rider missed 15 ft even with the pads. 12 mph = possible later unlock only.
-**Sport rules:** outdoors only, and only after the scrub pads pass, the Feb 7 tests pass, the caster speed ladder shows no wobble up to 10 mph, and stops from 10 mph are <= 15 ft with the heaviest rider. Gym and Showcase: 7 mph max.
+**Sport rules (Dec 2; Dec 7c: sport is 8 mph and the stop rule is <= 15 ft from 8 mph, regen only, heaviest rider):** outdoors only, and only after the scrub pads pass, the Feb 7 tests pass, the caster speed ladder shows no wobble up to 10 mph, and stops from 10 mph are <= 15 ft with the heaviest rider. Gym and Showcase: 7 mph max.
 
 ## Why it works this way
 The Gyroor boards have no current limit and only a ~64 ms input filter. Setting the command to 0 instantly would dump ~77 A per motor and lock the rear wheels (front casters, so the kart would spin). So the ESP32 never jumps to 0: every slow-down is a ramp, and that ramp is the braking-torque limit.
@@ -168,8 +198,9 @@ Tuning: if the kart brakes softer than the pedal asks, raise `BRAKE_LEAD_PER_G`;
 |---|---|---|
 | Dec 13 | Wheels-up e-stop ramp: check the command ramps (no jump to 0), `MPH_PER_VOLT`, board behavior | ramp smooth, no board fault |
 | Jan 10 | Stops from 4 and 7 mph (pedal, e-stop, lift-off); log battery current on every stop | straight, no skid |
-| Feb 7 | 20 runs at 8 mph, full pedal | <= 10 ft each; calibrate `BRAKE_LEAD_PER_G` |
-| Before sport | Stop from 10 mph with pads, heaviest rider | <= 15 ft, no skid |
+| Dec 13+ | Scrub pads alone at walking pace (`bench_regen_off` build, 3 mph cap) | pads stop the kart straight, no lock |
+| Feb 7 | **20 stops from 7 mph, full pedal, regen only (pads don't count), lightest and heaviest rider** (Dec 7c) | <= 12 ft each; calibrate `BRAKE_LEAD_PER_G` |
+| Before sport | Stops from 8 mph, regen only, heaviest rider (Dec 7c; was 10 mph with pads) | <= 15 ft, no skid |
 
 ## Predicted vs measured (Dec 7)
 Keep the first prediction and any updated one side by side; fill in "Measured" at the test date.
@@ -178,7 +209,9 @@ Keep the first prediction and any updated one side by side; fill in "Measured" a
 |---|---|---|
 | Stop from 7 mph, full brake | sim re-run with Fusion mass/CG | Jan 10 |
 | Stop from 8 mph, full brake | sim (<= 10 ft target); Dec 7 sim, motors only: 14.3 ft (120 lb) / 15.9 ft (200 lb) | Feb 7 |
-| Stop from 10 mph, motors only / + pads, heaviest rider | 15.5 / 11.7 ft at 320 lb (Dec 2 sim, 0.30 g); Dec 7 sim motors only 23.5 ft (200 lb) | before sport |
+| Stop from 10 mph, motors only / + pads, heaviest rider | 15.5 / 11.7 ft at 320 lb (Dec 2 sim, 0.30 g); Dec 7 sim motors only 23.5 ft (200 lb); 10 mph is no longer a target (Dec 7c) | - |
+| Stop from 7 mph, regen only, lightest / heaviest | Dec 7c sim: 10.7 / 12.1 ft (target <= 12) | Feb 7 |
+| Stop from 8 mph (sport), regen only, heaviest | Dec 7c sim: 15.2 ft (target <= 15) | before sport |
 | Peak decel, lightest rider | ~0.42 g, no lock (Dec 2 sim); Dec 7 sim 0.215 g, no lock | Jan 10 |
 | Steady-turn lateral g held at full lock | Dec 7 sim: 38 % (4 mph) to 13 % (10 mph) of 0.14 g | Jan 10 |
 | Peak regen current, full brake from 8 mph | ~20-30 A (estimate) | Feb 7 (INA228) |

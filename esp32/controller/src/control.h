@@ -68,11 +68,12 @@ struct CtrlState {
   // Runtime settings (firmware keeps the defaults; the host sim varies them)
   float brakeCapG = BRAKE_CAP_G;          // set with controlSetBrakeCap(): never above BRAKE_CAP_CEILING_G
   bool yawClosedLoop = YAW_CLOSED_LOOP;
+  float modeCapMph[NUM_SPEED_MODES] = {SPEED_MODES_MPH[0], SPEED_MODES_MPH[1], SPEED_MODES_MPH[2]};  // controlSetModeCap()
   // Decel trim
   bool estInit = false;
   float vFilt = 0, aEst = 0;              // filtered wheel speed (m/s), estimated decel (m/s^2, + = slowing)
-  float leadScale = 1.0f;
-  HoldTimer decelOver;
+  float leadScale = LEAD_SCALE_BOOT;
+  HoldTimer decelOver, decelSteady;
   // Closed-loop yaw integrator (m/s per side)
   float yawI = 0;
 };
@@ -84,6 +85,7 @@ struct CtrlOut {
   bool decelerating = false, braking = false, pedal = false;
   bool hardFault = false, battWarn = false, battLimp = false, battStop = false;
   bool packTooFull = false, restValid = false, sportLocked = false;
+  bool regenOff = false;          // BENCH_REGEN_OFF build
   bool yawFault = false, boardFault = false;
   float vMs = 0, kappaReq = 0, kappaLim = 0, yawTarget = 0;
   float aEstG = 0, leadScale = 1.0f, yawCorrMs = 0;
@@ -92,6 +94,7 @@ struct CtrlOut {
 
 void controlInit(CtrlState &st, bool watchdogReset);
 void controlSetBrakeCap(CtrlState &st, float g);  // clamped to (0, BRAKE_CAP_CEILING_G]
+void controlSetModeCap(CtrlState &st, uint8_t mode, float mph);  // clamped to SPEED_CAP_MPH (bench: BENCH_SPEED_CAP_MPH)
 void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out);
 
 // ---- Pure helpers (unit-tested) ----

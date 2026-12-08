@@ -11,6 +11,10 @@ Approved by Kevin Dec 7. **All limits in `esp32/controller/src/limits.h`** (unit
 
 | Limit | Old -> new (approved Dec 7) |
 |---|---|
+| Speed modes (7c) | 4 / 7 / 10 -> **4 / 7 / 8 mph** (sport 8); `SPEED_CAP_MPH` 10 = ceiling only |
+| Stop targets (7c) | **regen only, pads never count**: normal 7 mph <= 12 ft, sport 8 mph <= 15 ft; Feb 7 = 20 stops from 7 mph <= 12 ft, lightest + heaviest rider |
+| Brake lead (7c) | trim starts at **0.85** each boot; trim-up only on the steady part of a stop |
+| Bench flag (7c) | `pio run -e bench_regen_off`: pedal/lift coast (pads only), 3 mph cap, faults still regen; refused in ride builds |
 | Pedal brake | 0.08-0.30 -> **0.10-0.18 g** proportional (min 0.10 in 7b) |
 | Fault / kill switch decel | 0.30 -> **0.18 g**, always ramped |
 | Lift-off / low-battery stop / reboot-while-rolling stop | 0.10 / 0.10 / (new) **0.10 g** |
@@ -29,12 +33,13 @@ Approved by Kevin Dec 7. **All limits in `esp32/controller/src/limits.h`** (unit
 | Decel trim (7b) | brake lead scaled down when real decel > request + 5 % for 100 ms; learned between stops |
 | Yaw (7b) | gains/clamps in limits.h; `YAW_CLOSED_LOOP` PI mode (+-30 %) **default off**; wheel-mismatch check now vs kinematic split |
 
+Dec 7c sim: 7 / 8 mph regen-only stops 10.7 / 13.7 ft (120 lb) and **12.1 / 15.2 ft (200 lb, misses 12 / 15 by 0.1-0.2 ft)**; 120 lb peak decel 0.185-0.190 g.
 Dec 7b sim (estimates, [details](docs/braking.md#dec-7b-follow-up-approved-dec-7)): decel trim fixes every stop after the first (first stop 120 lb still ~0.20 g); closed-loop yaw holds 68-95 % of the turn (open loop 11-38 %) but hits the grip limit at mu 0.35; pads are needed for 15 ft from 10 mph with 200 lb in every grip scenario.
 Dec 7 sim: no wheel lock in any case; stops from 8 mph 14.3-16.0 ft and from 10 mph 20.9-23.5 ft (**miss 10 / 15 ft**: 0.18 g alone can't, pads not modeled); light rider peaks ~0.21 g (lead sized for 320 lb); a 0.14 g steady turn uses 101 % of the inner rear tire at mu 0.35; open-loop steering holds only 13-38 % of commanded lateral g (yaw-hold tuning needed).
 
 ## Latest changes (Dec 2 evening)
 Kevin approved in the project chat Dec 2 evening. Sim numbers are estimates.
-- **Sport 10 mph, hard cap 10** (was 12; modes 4 / 7 / 10). Loaded top speed is only ~11 mph. Sim, 320 lb: from 10 mph ~15 ft regen only, ~12 ft with pads (360 lb: ~15 / ~11 ft); from 12 mph the heaviest rider missed 15 ft. 12 = possible later unlock only.
+- ~~**Sport 10 mph**~~ **superseded Dec 7c: sport 8 mph, 10 = ceiling only.** Hard cap 10 (was 12; modes 4 / 7 / 10). Loaded top speed is only ~11 mph. Sim, 320 lb: from 10 mph ~15 ft regen only, ~12 ft with pads (360 lb: ~15 / ~11 ft); from 12 mph the heaviest rider missed 15 ft. 12 = possible later unlock only.
 - **Sport rules:** outdoors only, after the scrub pads pass, the Feb 7 tests pass, the caster ladder shows no wobble up to 10 mph, and stops from 10 mph are <= 15 ft with the heaviest rider. **Gym and Showcase: 7 mph max.**
 - **Board bus timeout 500 -> 200 ms** (rekart-firmware, `LOST_CONNECTION_STOP_MILLIS`): ESP32 sends each board a frame every 50 ms, 4 missed = soft brake.
 - **Steering limit smoothed** (`esp32/controller`): friction circle only for pedal braking / hard fault (not throttle lift or governor); kappa limit falls with tau 0.25 s; hard fault ramps kappa to 0 over 0.3 s from the last (good) value. [docs/steering.md](docs/steering.md).
@@ -130,6 +135,7 @@ Layout per chip is chosen in `Inc/config.h`. Copy the `.bin` files to Kevin's PC
 ```bash
 cd ~/dev/rekart-plans/esp32/controller
 pio run -e loadcell -e hall   # build only: never add -t upload
+pio run -e bench_regen_off    # BENCH ONLY scrub-pad test build (regen off, 3 mph); never a ride build
 make -C host                  # host unit tests + kart sim (g++, no hardware)
 ```
 | Env | Brake build | J8 hardware |

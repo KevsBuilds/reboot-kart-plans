@@ -6,12 +6,38 @@
 #include <stdint.h>
 #include "limits.h"
 
-// ---- Speed modes (Dec 2: sport 10 (12 = later unlock only); gym max 7) ----
-static constexpr float SPEED_MODES_MPH[] = { 4.0f, 7.0f, 10.0f };
+// ---- Build flags ----
+// BENCH_REGEN_OFF (Dec 7c): bench-only test build to try the scrub pads at walking pace. Pedal and
+// throttle-lift slow-downs command the measured wheel speed (no regen current); hard faults, the kill
+// switch, low-battery and reboot stops still brake electronically; every mode is capped at
+// BENCH_SPEED_CAP_MPH. Only the pio env 'bench_regen_off' may set it: it must come with BENCH_BUILD,
+// and a ride build (REKART_RIDE_BUILD, set by the loadcell / hall envs) refuses it.
+#ifndef BENCH_REGEN_OFF
+#define BENCH_REGEN_OFF 0
+#endif
+#ifndef BENCH_BUILD
+#define BENCH_BUILD 0
+#endif
+#if BENCH_REGEN_OFF && !BENCH_BUILD
+#error "BENCH_REGEN_OFF needs BENCH_BUILD (use: pio run -e bench_regen_off)"
+#endif
+#if BENCH_REGEN_OFF && defined(REKART_RIDE_BUILD)
+#error "BENCH_REGEN_OFF can't be built into a ride build (loadcell / hall)"
+#endif
+#if BENCH_BUILD && defined(REKART_RIDE_BUILD)
+#error "BENCH_BUILD and REKART_RIDE_BUILD are exclusive"
+#endif
+static constexpr float BENCH_SPEED_CAP_MPH = 3.0f;  // walking pace, every mode, bench builds only
+
+// ---- Speed modes (Dec 7c: sport 8 (was 10); SPEED_CAP_MPH 10 stays as the hard ceiling; gym max 7) ----
+static constexpr float SPEED_MODES_MPH[] = { 4.0f, 7.0f, 8.0f };
 static constexpr float MODE_ACCEL_G[]    = { ACCEL_BEGINNER_G, ACCEL_NORMAL_G, ACCEL_SPORT_G };
 static constexpr uint8_t NUM_SPEED_MODES = 3;
 static constexpr uint8_t MODE_SPORT      = 2;
-static constexpr float SPEED_CAP_MPH     = 10.0f;
+static constexpr float SPEED_CAP_MPH     = 10.0f;  // ceiling: no mode cap, runtime or compile-time, above this
+static_assert(SPEED_MODES_MPH[0] <= SPEED_MODES_MPH[1] && SPEED_MODES_MPH[1] <= SPEED_MODES_MPH[2] &&
+              SPEED_MODES_MPH[2] <= SPEED_CAP_MPH, "speed modes must rise and stay under the ceiling");
+static_assert(SPEED_MODES_MPH[MODE_SPORT] == 8.0f, "sport is 8 mph (approved Dec 7)");
 
 // ---- Hoverboard bus ----
 static constexpr uint8_t ID_LEFT          = 0;      // Gyroor master

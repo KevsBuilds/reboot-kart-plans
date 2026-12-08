@@ -46,8 +46,10 @@ static constexpr float KAPPA_SLEW_PER_M_PER_S = 0.90f;
 static constexpr float DECEL_TRIM_OVER_FRAC   = 0.05f;
 static constexpr uint32_t DECEL_TRIM_OVER_MS  = 100;
 static constexpr float DECEL_TRIM_DOWN_PER_S  = 3.0f;   // lead scale reduction rate while over
-static constexpr float DECEL_TRIM_UP_PER_S    = 0.05f;  // recovery rate while braking under the target
+static constexpr float DECEL_TRIM_UP_PER_S    = 0.05f;  // recovery rate: profile at full decel and real decel > 5 % under
+static constexpr uint32_t DECEL_TRIM_SETTLE_MS = 300;  // trim-up only after the profile has held full decel this long (Dec 7c)
 static constexpr float DECEL_TRIM_MIN         = 0.40f;  // never below 40 % of the nominal lead
+static constexpr float LEAD_SCALE_BOOT        = 0.85f;  // trim starts here every boot (Dec 7c; was 1.0), learns from there
 static constexpr float DECEL_EST_TAU_S        = 0.025f;  // wheel-speed and decel low-pass time constants
 
 // ---- Yaw hold (open loop, default) and closed-loop yaw-rate mode (Dec 7b) ----
@@ -114,6 +116,7 @@ static_assert(BRAKE_PEDAL_MIN_G >= LIFT_DECEL_G, "a light brake press must never
 static_assert(JERK_DRIVE_G_PER_S > 0.0f && JERK_BRAKE_G_PER_S >= JERK_DRIVE_G_PER_S, "jerk limits");
 static_assert(YAW_HOLD_CLAMP_FRAC <= 0.30f && YAW_CL_CLAMP_FRAC <= 0.30f, "yaw authority above 30 %");
 static_assert(DECEL_TRIM_MIN > 0.0f && DECEL_TRIM_MIN <= 1.0f, "trim range");
+static_assert(LEAD_SCALE_BOOT >= DECEL_TRIM_MIN && LEAD_SCALE_BOOT <= 1.0f, "boot lead scale inside the trim range");
 static_assert(TURN_CAP_G <= TURN_CAP_CEILING_G, "turn cap above ceiling");
 static_assert(ACCEL_BEGINNER_G <= BRAKE_CAP_CEILING_G && ACCEL_NORMAL_G <= BRAKE_CAP_CEILING_G &&
               ACCEL_SPORT_G <= BRAKE_CAP_CEILING_G, "accel above ceiling");

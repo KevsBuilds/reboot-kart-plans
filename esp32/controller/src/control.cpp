@@ -96,6 +96,13 @@ float unitsPerMps(float vRamp) { return (float)BUS_MAX_SPEED / (vRamp * MPH_PER_
 void controlInit(CtrlState &st, bool watchdogReset) {
   st = CtrlState();
   st.manualReset = watchdogReset;
+  for (uint8_t m = 0; m < NUM_SPEED_MODES; m++) controlSetModeCap(st, m, SPEED_MODES_MPH[m]);
+}
+
+void controlSetModeCap(CtrlState &st, uint8_t mode, float mph) {
+  if (mode >= NUM_SPEED_MODES) return;
+  float ceil = BENCH_BUILD ? fminf(SPEED_CAP_MPH, BENCH_SPEED_CAP_MPH) : SPEED_CAP_MPH;
+  st.modeCapMph[mode] = clampf(mph, 0.0f, ceil);
 }
 
 void controlSetBrakeCap(CtrlState &st, float g) { st.brakeCapG = clampf(g, 0.01f, BRAKE_CAP_CEILING_G); }
@@ -236,7 +243,7 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
 
   // ---- Speed target (brake override lives in throttleTargetMps) ----
   out.pedal = brakeOverridesThrottle(in.brk);
-  float capMph = SPEED_MODES_MPH[st.mode];
+  float capMph = st.modeCapMph[st.mode];
   float dirOk = (st.dirSign == in.dirReq) ? 1.0f : 0.0f;
   float vTgt = dirOk * throttleTargetMps(st.armed, in.thr, in.brk, capMph, st.dirSign, upm);
   // Overspeed governor: measured wheel speed above the mode cap lowers the target by the excess.
@@ -293,10 +300,18 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
     bool over = st.aEst > decelG * G_MPS2 * (1.0f + DECEL_TRIM_OVER_FRAC);
     if (st.decelOver.update(over, now, DECEL_TRIM_OVER_MS))
       st.leadScale = fmaxf(DECEL_TRIM_MIN, st.leadScale - DECEL_TRIM_DOWN_PER_S * dt);
-    else if (st.aEst < decelG * G_MPS2)
-      st.leadScale = fminf(1.0f, st.leadScale + DECEL_TRIM_UP_PER_S * dt);
+    // Up only on the steady part of a stop and > 5 % under (Dec 7c fix): the profile has been at the full
+    // requested decel for DECEL_TRIM_SETTLE_MS (motor + board lag over) and the command is not clipped at 0
+    // (below ~0.8 m/s the lead can't act; the shorted-winding tail is always "under").
+    else {
+      float leadNow = fabsf(st.aRef) / G_MPS2 * BRAKE_LEAD_PER_G * st.leadScale * VBAT_DEFAULT_V / vRamp;
+      bool steady = st.decelSteady.update(fabsf(st.aRef) >= 0.98f * decelG * G_MPS2, now, DECEL_TRIM_SETTLE_MS);
+      if (steady && fabsf(st.vRef) * upm > leadNow && st.aEst < decelG * G_MPS2 * (1.0f - DECEL_TRIM_OVER_FRAC))
+        st.leadScale = fminf(1.0f, st.leadScale + DECEL_TRIM_UP_PER_S * dt);
+    }
   } else {
     st.decelOver.update(false, now, DECEL_TRIM_OVER_MS);
+    st.decelSteady.update(false, now, DECEL_TRIM_SETTLE_MS);
   }
   out.leadScale = st.leadScale;
   if (braking) {
@@ -309,6 +324,20 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   }
   float base = signf(st.vRef) * fminf(magCmd, (float)BUS_MAX_SPEED);
   if (st.vRef == 0.0f) base = 0.0f;
+  bool benchCoast = false;
+#if BENCH_REGEN_OFF
+  // Bench only: pedal / lift slow-downs coast (command = measured wheel speed -> ~no motor current) so
+  // the scrub pads do the braking. Faults, kill switch, low battery and reboot stops keep regen braking.
+  // Never above the bench speed cap, never above the profile when it is still moving.
+  out.regenOff = true;
+  if (!st.faultStop && !out.battStop && !st.rebootStop && (decelerating || (st.vRef == 0.0f && vMs > 0.05f))) {
+    float coast = fminf(vMs * upm, BENCH_SPEED_CAP_MPH * MPS_PER_MPH * upm);
+    base = (st.vRef != 0.0f ? signf(st.vRef) : st.dirSign) * coast;
+    braking = false;
+    leadUnits = 0.0f;
+    benchCoast = true;  // and no yaw correction: lowering one side would regen it
+  }
+#endif
 
   // ---- Steering: curvature cap (grip ellipse + 30 deg lock), slewed ----
   float kappaReq = kappaFromWheelDeg(in.steerDeg);
@@ -346,7 +375,7 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   float lf = base * (1.0f - h), rf = base * (1.0f + h);
   float cMax = clampFrac * fabsf(base);
   float c = isfinite(corr) ? clampf(corr, -cMax, cMax) : 0.0f;
-  if (base != 0.0f && c != 0.0f) {
+  if (base != 0.0f && c != 0.0f && !benchCoast) {
     if (!braking) {
       rf += c;
       lf -= c;

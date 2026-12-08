@@ -47,7 +47,7 @@ struct Rig {
     run(1200);
     st.mode = mode;
     float upm = unitsPerMps(in.vbat);
-    in.thr = vMs * upm / ((SPEED_MODES_MPH[mode] / SPEED_CAP_MPH) * BUS_MAX_SPEED);
+    in.thr = vMs * upm / ((st.modeCapMph[mode] / SPEED_CAP_MPH) * BUS_MAX_SPEED);
     run(6000);
   }
 };
@@ -64,7 +64,7 @@ static void testEllipse() {
   }
   // In the loop: full pedal at 4 m/s with full lock requested -> curvature limit 0, curvature slews to 0.
   Rig r;
-  r.cruise(4.0f);
+  r.cruise(3.5f);
   r.in.steerDeg = 90.0f;
   r.run(3000);
   CHECK(r.st.kappa > 0.05f);
@@ -213,7 +213,7 @@ static void testBrakeOverridesThrottle() {
   CHECK(throttleTargetMps(true, 1.0f, 0.0f, 10.0f, 1.0f, upm) > 0.0f);
   // In the loop: full throttle held, brake pressed -> profile only goes down, command never rises.
   Rig r;
-  r.cruise(4.0f);
+  r.cruise(3.5f);
   r.in.thr = 1.0f;
   r.in.brk = 0.3f;
   float v0 = r.st.vRef;
@@ -229,7 +229,7 @@ static void testBrakeOverridesThrottle() {
   CHECK(r.st.vRef == 0.0f);
   // brake fault reads 1.0 -> same
   Rig f;
-  f.cruise(4.0f);
+  f.cruise(3.5f);
   f.in.thr = 1.0f;
   f.in.brk = 1.0f;
   f.in.brkFault = true;
@@ -239,7 +239,7 @@ static void testBrakeOverridesThrottle() {
 
 static void testFaultRamp() {
   Rig r;
-  r.cruise(10.0f * MPS_PER_MPH);
+  r.cruise(8.0f * MPS_PER_MPH);  // sport cap (Dec 7c)
   r.in.steerDeg = 20.0f;
   r.run(3000);
   float k0 = std::fabs(r.st.kappa);
@@ -410,21 +410,21 @@ static void testJerkSplit() {
   const float eps = 1e-3f;
   {  // pedal: firm
     Rig r;
-    r.cruise(4.0f);
+    r.cruise(3.5f);
     r.in.brk = 1.0f;
     float j = maxJerk(r, 10);
     CHECK(j <= JERK_BRAKE_G_PER_S + eps && j > JERK_DRIVE_G_PER_S + eps);
   }
   {  // kill switch: firm
     Rig r;
-    r.cruise(4.0f);
+    r.cruise(3.5f);
     r.in.estop = true;
     float j = maxJerk(r, 10);
     CHECK(j <= JERK_BRAKE_G_PER_S + eps && j > JERK_DRIVE_G_PER_S + eps);
   }
   {  // low-battery stop: firm
     Rig r;
-    r.cruise(4.0f);
+    r.cruise(3.5f);
     r.in.vbat = 34.0f;
     r.run(1500);
     float j = maxJerk(r, 20);
@@ -433,7 +433,7 @@ static void testJerkSplit() {
   }
   {  // throttle lift: gentle
     Rig r;
-    r.cruise(4.0f);
+    r.cruise(3.5f);
     r.in.thr = 0.0f;
     float j = maxJerk(r, 20);
     CHECK(j <= JERK_DRIVE_G_PER_S + eps && j > 0.0f);
@@ -449,7 +449,7 @@ static void testJerkSplit() {
 
 static void testPedalMin() {
   Rig r;
-  r.cruise(4.0f);
+  r.cruise(3.5f);
   r.in.thr = 1.0f;
   r.in.brk = BRAKE_OVERRIDE_THRESH + 0.001f;
   r.step();
@@ -475,15 +475,15 @@ static void runPlant(Rig &r, float gain, int n) {
 static void testDecelTrim() {
   {  // kart brakes 25 % harder than asked -> lead scale comes down
     Rig r;
-    r.cruise(4.0f);
+    r.cruise(3.5f);
     r.in.brk = 1.0f;
     runPlant(r, 1.25f, 60);
-    CHECK(r.st.leadScale < 0.95f);
+    CHECK(r.st.leadScale < LEAD_SCALE_BOOT - 0.05f);
     CHECK(r.st.leadScale >= DECEL_TRIM_MIN);
   }
   {  // kart brakes 10 % softer -> never scaled down; a low scale creeps back up, slowly
     Rig r;
-    r.cruise(4.0f);
+    r.cruise(3.5f);
     r.st.leadScale = 0.7f;
     r.in.brk = 1.0f;
     runPlant(r, 0.9f, 60);
@@ -491,10 +491,10 @@ static void testDecelTrim() {
   }
   {  // exactly as asked (within 5 %) -> untouched
     Rig r;
-    r.cruise(4.0f);
+    r.cruise(3.5f);
     r.in.brk = 1.0f;
     runPlant(r, 1.03f, 60);
-    CHECK(r.st.leadScale >= 0.999f);
+    CHECK(r.st.leadScale >= LEAD_SCALE_BOOT - 1e-6f);  // never scaled down
   }
 }
 
@@ -560,6 +560,53 @@ static void testBrakeCapRuntime() {
   CHECK(std::fabs(s.brakeCapG - 0.25f) < 1e-6f);
 }
 
+static void testSpeedModes() {
+  CtrlState s;
+  controlInit(s, false);
+  CHECK(s.modeCapMph[0] == 4.0f && s.modeCapMph[1] == 7.0f && s.modeCapMph[2] == 8.0f);  // sport 8 (Dec 7c)
+  controlSetModeCap(s, MODE_SPORT, 12.0f);
+  CHECK(s.modeCapMph[MODE_SPORT] == SPEED_CAP_MPH);  // never above the 10 mph ceiling
+  // Full throttle in sport targets 8 mph, not 10
+  float upm = unitsPerMps(40.0f);
+  float v = throttleTargetMps(true, 1.0f, 0.0f, SPEED_MODES_MPH[MODE_SPORT], 1.0f, upm);
+  CHECK(std::fabs(v * upm - 0.8f * BUS_MAX_SPEED) < 0.5f);  // 8/10 of full scale
+  // Governor holds sport at 8 mph: wheels report 9 mph with full throttle -> profile comes down
+  Rig r;
+  r.run(1200);
+  r.st.mode = MODE_SPORT;
+  r.in.thr = 1.0f;
+  r.run(8000);
+  r.follow = false;
+  r.setWheels(9.0f * MPS_PER_MPH);
+  float v0 = r.st.vRef;
+  r.run(500);
+  CHECK(r.st.vRef < v0);
+  // Mode button cycles 4 -> 7 -> 8 -> 4
+  Rig m;
+  m.run(1200);
+  float seen[3];
+  for (int i = 0; i < 3; i++) {
+    m.in.modeBtn = true;
+    m.step();
+    m.in.modeBtn = false;
+    m.run(300);
+    seen[i] = m.st.modeCapMph[m.st.mode];
+  }
+  CHECK(seen[0] == 7.0f && seen[1] == 8.0f && seen[2] == 4.0f);
+}
+
+static void testLeadBoot() {
+  CtrlState s;
+  controlInit(s, false);
+  CHECK(std::fabs(s.leadScale - LEAD_SCALE_BOOT) < 1e-6f && LEAD_SCALE_BOOT == 0.85f);
+  // A heavy kart (brakes 15 % softer than asked at the boot scale) learns back up toward 1.0, slowly
+  Rig r;
+  r.cruise(3.5f);
+  r.in.brk = 1.0f;
+  runPlant(r, 0.85f, 60);
+  CHECK(r.st.leadScale > LEAD_SCALE_BOOT && r.st.leadScale <= 1.0f);
+}
+
 int main() {
   testEllipse();
   testCurvature();
@@ -575,6 +622,8 @@ int main() {
   testDecelTrim();
   testYawClosedLoop();
   testBrakeCapRuntime();
+  testSpeedModes();
+  testLeadBoot();
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

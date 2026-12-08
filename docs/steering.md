@@ -31,7 +31,7 @@ Decided Dec 2 in the project chat. Geometry and grip numbers are estimates until
 |---|---|---|---|
 | 0-6.4 mph | 30 deg virtual lock | 2.07 m (6.8 ft) | +-18 % |
 | 7 mph | 0.40 g | 2.5 m (8.2 ft) | +-15 % |
-| 10 mph (sport cap) | 0.40 g | 5.1 m (17 ft) | +-7 % |
+| 10 mph (old sport cap; ceiling since Dec 7c) | 0.40 g | 5.1 m (17 ft) | +-7 % |
 | 10 mph, full brake (0.30 g) | 0.18 g left in the friction circle | 11.3 m (37 ft) | +-3 % |
 
 Braking hard in a turn widens the turn (the grip goes to braking). Since Dec 2 evening the limit slews (tau ~0.25 s) instead of stepping; check how it feels on the Feb 7 runs.

@@ -97,8 +97,11 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
     return Result{};
   }
   st.mode = MODE_SPORT;
+  // Sport is 8 mph (Dec 7c). 10 mph runs are a what-if at the 10 mph ceiling (later unlock only).
+  const double capMph = v0Mph <= SPEED_MODES_MPH[MODE_SPORT] ? SPEED_MODES_MPH[MODE_SPORT] : SPEED_CAP_MPH;
+  controlSetModeCap(st, MODE_SPORT, (float)capMph);
   float upm = unitsPerMps((float)k.V);
-  in.thr = (float)(v0 * upm / BUS_MAX_SPEED);  // sport: cap 10 / SPEED_CAP 10 = 1
+  in.thr = (float)(v0 * upm / (capMph / SPEED_CAP_MPH * BUS_MAX_SPEED));
   st.vRef = (float)v0;
   bool turn = (cs == FAULT_TURN);
   in.steerDeg = turn ? 90.0f : 0.0f;  // full lock requested; the controller clamps to the turn cap
@@ -305,8 +308,10 @@ int main(int argc, char **argv) {
   const double speeds[] = {4, 7, 8, 10};
   const char *names[] = {"full brake", "kill switch", "fault mid-turn"};
   std::printf("Reboot Kart sim (controller code + kart model; ESTIMATES). Brake cap %.2f g, fault %.2f g, brake jerk %.1f g/s, "
-              "turn cap %.2f g, kappa slew %.1f 1/m/s. Kart 121 lb, V 40.0.\n\n",
-              BRAKE_CAP_G, FAULT_DECEL_G, JERK_BRAKE_G_PER_S, TURN_CAP_G, KAPPA_SLEW_PER_M_PER_S);
+              "turn cap %.2f g, kappa slew %.1f 1/m/s, brake lead starts at %.2f. Kart 121 lb, V 40.0.\n"
+              "Sport = 8 mph (Dec 7c); 10 mph rows are a what-if at the 10 mph ceiling. Stop targets are regen-only: "
+              "7 mph <= 12 ft, 8 mph <= 15 ft.\n\n",
+              BRAKE_CAP_G, FAULT_DECEL_G, JERK_BRAKE_G_PER_S, TURN_CAP_G, KAPPA_SLEW_PER_M_PER_S, LEAD_SCALE_BOOT);
   std::printf("| mu | rider lb | from mph | case | stop ft | time s | peak g | peak grip used | lock | "
               "rear slide ft | offset ft | flag |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
   int flagged = 0;
@@ -318,8 +323,9 @@ int main(int argc, char **argv) {
           const char *flag = "";
           if (r.lock) flag = "LOCK";
           else if (r.peakUtil >= 0.999) flag = "SLIDE";
-          else if (v == 10 && r.dist > 15.0) flag = ">15 ft";
-          else if (v == 8 && r.dist > 10.0) flag = ">10 ft";
+          else if (v == 7 && r.dist > 12.0) flag = ">12 ft";
+          else if (v == 8 && r.dist > 15.0) flag = ">15 ft";
+          else if (v == 10 && r.dist > 15.0) flag = "(what-if >15 ft)";
           if (*flag) flagged++;
           bool turn = c == FAULT_TURN;
           char slide[16] = "-", off[16] = "-";
@@ -348,10 +354,10 @@ int main(int argc, char **argv) {
                   100 * std::hypot(dFx / 2, fyR) / (mu * NR));
   }
   // ---- Decel trim: first stop after boot (lead scale 1.0) vs the next stop (scale learned on the first) ----
-  std::printf("\nDecel trim (full brake, cap %.2f g, goal peak <= %.3f g): first stop after boot vs the next stop with "
-              "the learned lead scale.\n\n| mu | rider lb | from mph | first: peak g / ft / scale after | learned: peak g / ft "
+  std::printf("\nDecel trim (full brake, cap %.2f g, goal peak <= %.3f g): first stop after boot (lead scale starts at %.2f) "
+              "vs the next stop with the learned scale.\n\n| mu | rider lb | from mph | first: peak g / ft / scale after | learned: peak g / ft "
               "| meets cap + 5 %%? |\n|---|---|---|---|---|---|\n",
-              BRAKE_CAP_G, BRAKE_CAP_G * (1 + DECEL_TRIM_OVER_FRAC));
+              BRAKE_CAP_G, BRAKE_CAP_G * (1 + DECEL_TRIM_OVER_FRAC), LEAD_SCALE_BOOT);
   for (double mu : {0.45})
     for (double rider : riders)
       for (double v : speeds) {
@@ -389,7 +395,8 @@ int main(int argc, char **argv) {
   // ---- Grip-test scenario: brake cap from a measured mu, with and without the scrub pads ----
   std::printf("\nGrip-test scenario: brake cap = 0.85 x 0.65 mu / (1 + 0.258 mu), clamped to the %.2f g ceiling; tire mu = "
               "that mu; full pedal (pads engage at end of travel, 60 lb/side spring, never above tire grip). First stop "
-              "after boot. Cells: stop ft, peak g; (<=10) / (<=15) = meets that target, x = misses 15 ft.\n\n"
+              "after boot. Cells: stop ft, peak g. Targets are regen-only (pads never count): 7 mph <= 12 ft, 8 mph <= 15 ft "
+              "(10 mph: what-if vs 15 ft); OK / MISS on the no-pads column only.\n\n"
               "| mu | cap g | rider lb | from mph | no pads | pads mu 0.15 | pads mu 0.5 |\n|---|---|---|---|---|---|---|\n",
               BRAKE_CAP_CEILING_G);
   for (double mu : {0.45, 0.55, 0.65}) {
@@ -403,7 +410,8 @@ int main(int argc, char **argv) {
           gOpt.brakeCapG = cap;
           gOpt.padMu = padMus[q];
           Result r = runCase(mu, rider, v, FULL_BRAKE);
-          const char *mark = r.dist <= 10.0 ? "(<=10)" : r.dist <= 15.0 ? "(<=15)" : "x";
+          double target = v == 7.0 ? 12.0 : 15.0;
+          const char *mark = q != 0 ? "" : (r.dist <= target ? "OK" : "MISS");
           std::snprintf(cells[q], sizeof cells[q], "%.1f ft, %.2f g %s%s%s", r.dist, r.peakG, mark, r.lock ? " LOCK" : "",
                         r.peakUtil >= 0.999 && !r.lock ? " SLIDE" : "");
         }
