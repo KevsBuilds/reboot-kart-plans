@@ -1,0 +1,81 @@
+Refs,Qty,Value,MPN,DigiKey PN,PN check,"Unit USD (qty 1, Dec 2026)",Ext USD,Footprint,Notes
+C1,1,220u 63V,EEU-FR1J221L,P10734-ND,verify in cart,1.30,1.30,CP_Radial_D10.0mm_P5.00mm,"local bulk, at Q1/Q2"
+C2 C3,2,1u 100V film,R82EC4100DQ70J,399-R82EC4100DQ70J-ND,verify in cart,0.90,1.80,C_Rect_L7.2mm_W5.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2,"local HF decoupling, at Q1/Q2"
+C4,1,100n 100V,FG28X7R2A104KRT06,445-173587-1-ND,verify in cart,0.35,0.35,C_Disc_D5.0mm_W2.5mm_P5.00mm,
+C5 C10,2,10u 25V,EEU-FR1E100,P10372-ND,verify in cart,0.30,0.60,CP_Radial_D5.0mm_P2.00mm,
+C6 C7 C9 C15,4,100n,FG28X7R1H104KNT06,445-173263-1-ND,verify in cart,0.25,1.00,C_Disc_D5.0mm_W2.5mm_P5.00mm,
+C8,1,1n C0G,K102J15C0GF5TL2,BC1006CT-ND,verify in cart,0.30,0.30,C_Disc_D5.0mm_W2.5mm_P5.00mm,"tau 8.6 us, rejects switching spikes"
+C11,1,1u 50V,FG28X7R1H105KRT06,445-173276-1-ND,verify in cart,0.40,0.40,C_Disc_D7.5mm_W5.0mm_P5.00mm,right at U4 pins 1/8 - 4/5
+C12 C13,2,1u 5% film,R82DC4100DQ60J,399-R82DC4100DQ60JCT-ND,listing seen Dec 7,0.70,1.40,C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2,
+C14,1,10n,FG28X7R1H103KNT06,445-173252-1-ND,verify in cart,0.25,0.25,C_Disc_D5.0mm_W2.5mm_P5.00mm,
+D1,1,MBRF20100CTG,MBRF20100CTG,MBRF20100CTGOS-ND,listing seen Dec 7,1.60,1.60,TO-220F-3_Vertical,"freewheel across RL; isolated FullPak, both anodes used; on heatsink"
+D2,1,1.5KE68A,1.5KE68A (Littelfuse),1.5KE68ALFCT-ND,verify in cart,0.90,0.90,D_DO-201AD_P15.24mm_Horizontal,"TVS 58V standoff, clamps drain spikes; at Q1 drain"
+D3,1,1N4007,1N4007-T,1N4007DICT-ND,verify in cart,0.15,0.15,D_DO-41_SOD81_P10.16mm_Horizontal,reverse protection for control supply
+D4,1,1.5KE16A,1.5KE16A (Littelfuse),1.5KE16ACT-ND,listing seen Dec 7,0.90,0.90,D_DO-201AD_P15.24mm_Horizontal,Vcc clamp; fails short = control dead = both FETs OFF
+D5,1,GRN PWR,WP7113GD,,verify in cart,0.30,0.30,LED_D5.0mm,dump circuit powered; pre-ride check
+D6 D7,2,1N4148,1N4148,1N4148FS-ND,verify in cart,0.10,0.20,D_DO-35_SOD27_P7.62mm_Horizontal,empties C12 when power is removed
+D8,1,YEL DUMP,WP7113YD,,verify in cart,0.30,0.30,LED_D5.0mm,lit = current is flowing in RL
+D9,1,RED LATCHED,WP7113ID,,verify in cart,0.30,0.30,LED_D5.0mm,lit = enable FET latched OFF: dump disabled until power cycle
+J1,1,BUS+ (M4 lug),"M4 ring lug, 12 AWG",,verify in cart,,,MountingHole_4.3mm_M4_ISO7380_Pad_TopBottom,"board-side bus +, after shunt"
+J2,1,BUS- (M4 lug),"M4 ring lug, 12 AWG",,verify in cart,,,MountingHole_4.3mm_M4_ISO7380_Pad_TopBottom,board-side bus -
+J3,1,RLOAD+ (M4 lug),"M4 ring lug, 12 AWG",,verify in cart,,,MountingHole_4.3mm_M4_ISO7380_Pad_TopBottom,to RL1/RL2 top end
+J4,1,RLOAD- (M4 lug),"M4 ring lug, 12 AWG",,verify in cart,,,MountingHole_4.3mm_M4_ISO7380_Pad_TopBottom,to RL1/RL2 bottom end
+J5,1,STATUS (optional),B3B-XH-A,455-2248-ND,verify in cart,0.20,0.20,JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,OPTIONAL: to ESP32 (no free GPIO yet); pull-ups to 3V3 on the ESP32 side
+JP1,1,BENCH (open = ride),PREC002SAAN-RC + shunt,S1011EC-02-ND,verify in cart,0.15,0.15,PinHeader_1x02_P2.54mm_Vertical,NO SHUNT FOR RIDING. Forgotten shunt = dumps the pack and latches (visible)
+Q1,1,IRFP4110 (DUMP SW),IRFP4110PBFXKMA1,448-IRFP4110PBFXKMA1-ND,listing seen Dec 7,4.00,4.00,TO-247-3_Vertical,100V 180A 4.5mOhm; heatsink + TO-247 insulator (tab = SW_D)
+Q2,1,IRFP4110 (DUMP EN),IRFP4110PBFXKMA1,448-IRFP4110PBFXKMA1-ND,listing seen Dec 7,4.00,4.00,TO-247-3_Vertical,normally ON; heatsink + TO-247 insulator (tab = MID)
+Q3 Q4 Q6,3,2N7000,2N7000,2N7000FS-ND,verify in cart,0.40,1.20,TO-92_Inline,UV -> dump command forced OFF
+Q5,1,2N3904,2N3904BU,2N3904FS-ND,verify in cart,0.20,0.20,TO-92_Inline,SW_D high (no current) -> FLOW low; SW_D low (current flowing) -> FLOW high
+R1,1,10k 1/2W,MFR-50FRF52-10K,13-MFR-50FRF52-10KCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0309_L9.0mm_D3.2mm_P12.70mm_Horizontal,holds MID at 0 V when Q2 is off
+R2,1,47R 1/2W fusible,NFR25H0004709JA500,NFR25H0004709JA500-ND,verify in cart,0.45,0.45,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,fusible: opens if the control supply shorts
+R3,1,82R,MFR-25FBF52-82R,13-MFR-25FBF52-82RCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,15.5 mA = TL783 minimum load
+R4,1,680R,MFR-25FBF52-680R,13-MFR-25FBF52-680RCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,Vcc = 1.27 x (1 + 680/82) = 11.8 V
+R5 R11,2,4.7k,MFR-25FBF52-4K7,13-MFR-25FBF52-4K7CT-ND,verify in cart,0.10,0.20,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,
+R6,1,3.3k,MFR-25FBF52-3K3,13-MFR-25FBF52-3K3CT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,LM4040 bias 2.1 mA at 11.8 V
+R7,1,75k 0.1%,MFP-25BRD52-75K,13-MFP-25BRD52-75KCT-ND,listing seen Dec 7,0.61,0.61,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,0.1 % 25 ppm; OFF = 5 x (1 + 75/10) = 42.50 V
+R8,1,10k 0.1%,MFP-25BRD52-10K,13-MFP-25BRD52-10KCT-ND,verify in cart,0.61,0.61,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,0.1 % 25 ppm
+R9,1,374k 0.1%,MFP-25BRD52-374K,13-MFP-25BRD52-374KCT-ND,verify in cart,0.61,0.61,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,hysteresis: ON = 43.50 V
+R10,1,91k,MFR-25FBF52-91K,13-MFR-25FBF52-91KCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,BENCH ONLY via JP1: thresholds 26.2 / 25.6 V
+R12 R17 R19 R21 R22 R26,6,10k,MFR-25FBF52-10K,13-MFR-25FBF52-10KCT-ND,verify in cart,0.10,0.60,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,pull-up to VREF so OFF threshold is set by VREF only
+R13 R14,2,10.0k,MFR-25FBF52-10K,13-MFR-25FBF52-10KCT-ND,verify in cart,0.10,0.20,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,
+R15 R20 R24,3,100k,MFR-25FBF52-100K,13-MFR-25FBF52-100KCT-ND,verify in cart,0.10,0.30,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,
+R16,1,2.0M,MFR-25FBF52-2M,13-MFR-25FBF52-2MCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,"UVLO: release 10.5 V, trip 9.5 V"
+R18,1,22R,MFR-25FBF52-22R,13-MFR-25FBF52-22RCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,sets ~0.2 us edges (< 1 us)
+R23,1,2.7M,MFR-25FBF52-2M7,13-MFR-25FBF52-2M7CT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,tau = 2.71 s -> trip 2.98 s at 100 % dump
+R25,1,470R,MFR-25FBF52-470R,13-MFR-25FBF52-470RCT-ND,verify in cart,0.10,0.10,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,
+R27 R29,2,1.8k,MFR-25FBF52-1K8,13-MFR-25FBF52-1K8CT-ND,verify in cart,0.10,0.20,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,
+R28,1,0R (only if U6 not fitted),wire link,,-,,,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,DNP. fit ONLY when U6 is not fitted
+R30,1,0R (only if U7 not fitted),wire link,,-,,,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,DNP. fit ONLY when U7 is not fitted
+RL1 RL2,2,3R 100W,HSC1003R0J,A103830-ND,listing seen Dec 7,17.98,35.96,,"OFF-BOARD: aluminum housed, on heatsink plate in cage"
+SW1,1,TEST,1825910-6,450-1650-ND,verify in cart,0.20,0.20,SW_PUSH_6mm,pre-ride test: press = dump ON; hold > 3 s = latch
+TP1,1,+BUS,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+TP2 TP12,2,GND,"5000 (red) / 5001 (GND, black)",36-5001-ND,listing seen Dec 7,0.27,0.54,TestPoint_Keystone_5000-5004_Miniature,
+TP3,1,SENSE,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+TP4,1,VREF,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+TP5,1,G_SW,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+TP6,1,G_EN,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+TP7,1,SW_D,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+TP8,1,FLOW,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+TP9,1,TIMER,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+TP10,1,+12V,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+TP11,1,DUMP_CMD,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+TP13,1,UV,"5000 (red) / 5001 (GND, black)",36-5000-ND,listing seen Dec 7,0.27,0.27,TestPoint_Keystone_5000-5004_Miniature,
+U1,1,TL783CKCSE3,TL783CKCSE3,296-20687-5-ND,listing seen Dec 7,3.14,3.14,TO-220-3_Vertical,"125 V input regulator; pins ADJ-OUT-IN like LM317; tab = OUT, clip heatsink"
+U2,1,LM4040AIZ-5.0,LM4040AIZ-5.0/NOPB,LM4040AIZ-5.0/NOPB-ND,verify in cart,1.70,1.70,TO-92_Inline,"5.000 V +/-0.1 %, 100 ppm/C max"
+U3,1,LM2903P,LM2903P,296-6601-5-ND,listing seen Dec 7,0.35,0.35,DIP-8_W7.62mm,"A = overvoltage comparator, open collector"
+U3,1,LM2903P,,,verify in cart,,,DIP-8_W7.62mm,
+U4,1,TC4422VPA,TC4422VPA,TC4422VPA-ND,listing seen Dec 7,4.60,4.60,DIP-8_W7.62mm,"9 A low-side driver, non-inverting"
+U5,1,TLC555IP,TLC555IP,296-1857-5-ND,verify in cart,0.93,0.93,DIP-8_W7.62mm,CMOS 555 used as set/reset latch
+U6 U7,2,PC817 (optional),PC817X2NSZ9F,PC817X2NSZ9F-ND,verify in cart,0.29,0.58,DIP-4_W7.62mm,OPTIONAL: DUMP_ACTIVE to ESP32 (active low)
+
+,,,,,,Electrical subtotal,77.45
+MECH,1,"Heatsink for Q1, Q2, D1","extrusion >= 100x60x25 mm, <= 2.5 C/W",,choose,12.00,12.00,,"choose on DigiKey (Heat Sinks, board-level/extrusion); drill M3 x3"
+MECH,2,TO-247 insulator pad,SP400-0.007-00-104 (Bergquist),,choose,1.50,3.00,,"Q1 tab = SW_D, Q2 tab = MID: must be insulated from the heatsink"
+MECH,2,"Shoulder washer, M3/#4 nylon, TO-247",Bivar SW-187-145 or equal,,choose,0.30,0.60,,plus M3 screw/nut/washer each
+MECH,1,TO-220 clip-on heatsink for U1,~20-25 C/W clip-on,,choose,1.00,1.00,,U1 tab = +12V: heatsink must not touch anything else
+MECH,4,"Ring terminal M4, 12 AWG",,,choose,0.40,1.60,,J1-J4
+MECH,4,M4 screw + nut + lock washer,,,choose,0.30,1.20,,J1-J4
+MECH,1,Resistor heatsink plate + vented metal cage,"Al plate >= 3 mm, ~200x150 mm",,choose,15.00,15.00,,RL1/RL2 mount here; HSC100 rating assumes a heatsink
+MECH,2,"12 AWG silicone wire, red/black",,,choose,,,,"J1/J2 to bus (<= 30 cm, twisted), J3/J4 to RL (twisted)"
+,,,,,,Mechanical estimate,34.40
+,,,,,,TOTAL (approx),111.85

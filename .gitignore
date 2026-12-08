@@ -18,3 +18,5 @@ _autosave-*
 .history/
 # KiCad check output (pcb/check.sh)
 pcb/*/reports/
+# Python
+__pycache__/

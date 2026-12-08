@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "filename": "ELEC-dump-circuit.kicad_pro",
+    "version": 3
+  },
+  "schematic": {
+    "legacy_lib_dir": "",
+    "legacy_lib_list": []
+  },
+  "sheets": [
+    [
+      "3f1d6a52-7c1e-4d0b-9a55-d0c0ffee0042",
+      "Root"
+    ]
+  ],
+  "text_variables": {}
+}
