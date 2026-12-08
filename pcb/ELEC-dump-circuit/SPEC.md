@@ -487,6 +487,12 @@ Board bus capacitance and ESR are still placeholders (§2); `calc/chatter.py` re
   Mount C12 flat and glue it down.
 - PCB optional, can ride along with the Feb 15 PCBWay order (then: guard ring on both layers around the TIMER net,
   no 12 V traces within 2 mm).
+- **Resistor plate mounting:** the plate can exceed 100–150 °C after repeated dumps. Mount it on **metal spacers**
+  (steel/Al standoffs, metal screws) with a **≥ 10 mm air gap** to any plywood or corrugated plastic; nothing
+  flammable touches the plate or the cage.
+- **U4 MCP1407 paired pins (perfboard):** tie **1 + 8 (VDD), 4 + 5 (GND), 6 + 7 (OUT)** together at the socket with short
+  solder bridges/wire; MCP1406/07 Table 3-1 note: "Duplicate pins must be connected for proper operation". C11 across
+  1/8 → 4/5, OUT pair → R18.
 - **Built and bench-tested (§11) before anything goes faster than walking pace.**
 - **Salvaged / shop stock ($0 in BOM.csv, but must meet):** FET heatsink = finned Al extrusion ≥ 100 × 60 × 25 mm,
   base ≥ 3 mm, ≤ 2.5 °C/W, mounting face flat (no light under a steel rule across the three TO-247 spots), deburred.
@@ -592,3 +598,7 @@ Every claim was checked against our schematic first; refdes in the review matche
 | 7 | Drop Keystone TPs and optos | approved | TP1–13 = wire loops; U6, U7, J5, R28, R30 deleted | −$4.29 |
 | 8 | Salvaged heatsink/cage/wire at $0 with specs | approved | BOM MECH rows at $0 + minimum specs (§10a) | mech $41.30 → $15.30 |
 | 9 | Option B 3 × 100 W, 4.7–5 Ω | prepared, not applied | §10b, `calc/timer_tune.py` "optB" | total $129.77 (A) vs ≈ $111.79 (B); bus 47.3 → 50.1 V at 1.6 kW |
+
+**Sign-off (Dec 8):** Gemini reviewed rev B2 (`9b6259a`) and signed off: "approved to order". Two build notes added
+from that review (§10a: resistor-plate spacers/air gap, MCP1407 paired pins). The rev B / B2 safety values in §10 are
+**still pending Kevin's explicit confirmation**.
