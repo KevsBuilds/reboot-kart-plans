@@ -11,11 +11,11 @@ Approved by Kevin Dec 7. **All limits in `esp32/controller/src/limits.h`** (unit
 
 | Limit | Old -> new (approved Dec 7) |
 |---|---|
-| Pedal brake | 0.08-0.30 -> **0.08-0.18 g** proportional |
+| Pedal brake | 0.08-0.30 -> **0.10-0.18 g** proportional (min 0.10 in 7b) |
 | Fault / kill switch decel | 0.30 -> **0.18 g**, always ramped |
 | Lift-off / low-battery stop / reboot-while-rolling stop | 0.10 / 0.10 / (new) **0.10 g** |
 | Ceilings (static_assert) | none -> brake **0.30 g**, turn **0.18 g** |
-| Acceleration | ~0.17 g ramp -> **0.15 g** (4 / 7 mph), **0.20 g** (sport); jerk **0.5 g/s** both ways |
+| Acceleration | ~0.17 g ramp -> **0.15 g** (4 / 7 mph), **0.20 g** (sport); jerk **0.5 g/s** (accel, lift, governor), **1.5 g/s** (pedal, faults, low battery; 7b) |
 | Turn cap | 0.40 / 0.35 g -> **0.14 g**, kappa_max = 0.14 g / max(v, 1 m/s)^2, 30 deg lock kept |
 | Curvature slew | tau 0.25 s / 0.3 s -> **0.9 1/m/s** (lock-to-lock 1.07 s, proposed) |
 | Brake + turn | friction circle 0.35 g -> **ellipse** (brake/0.18)^2 + (lat/0.14)^2 <= 1, braking wins |
@@ -24,10 +24,13 @@ Approved by Kevin Dec 7. **All limits in `esp32/controller/src/limits.h`** (unit
 | Low battery 37.2 / 36.0 / 34.8 V | instant -> **debounced 1.5 s** |
 | Peak-voltage flag | 46 -> **43.5 V** |
 | New faults | gyro yaw mismatch (0.35 rad/s + 50 %, 0.25 s, proposed), AS5600 STATUS/AGC (60 ms), motor-board fault (Disable both boards, manual reset), reboot while rolling (0.10 g stop) |
-| Manual reset | after watchdog/panic reboot or motor-board fault: hold mode 3 s while stopped |
-| Sensors | MPU6050 DLPF 4 -> **3** (~44 Hz); I2C bus recovery + error count; HX711 interval logged (warn > 20 ms) |
+| Manual reset | after watchdog/panic reboot or motor-board fault: hold mode 3 s while stopped; loop watchdog **1 s** (7b) |
+| Sensors | MPU6050 DLPF 4 -> **3** (~44 Hz); I2C bus recovery + error count; HX711 interval logged (warn > 20 ms); AS5600 STATUS fault needs **2 consecutive bad reads** (7b) |
+| Decel trim (7b) | brake lead scaled down when real decel > request + 5 % for 100 ms; learned between stops |
+| Yaw (7b) | gains/clamps in limits.h; `YAW_CLOSED_LOOP` PI mode (+-30 %) **default off**; wheel-mismatch check now vs kinematic split |
 
-Sim (estimates): no wheel lock in any case; stops from 8 mph 14.3-16.0 ft and from 10 mph 20.9-23.5 ft (**miss 10 / 15 ft**: 0.18 g alone can't, pads not modeled); light rider peaks ~0.21 g (lead sized for 320 lb); a 0.14 g steady turn uses 101 % of the inner rear tire at mu 0.35; open-loop steering holds only 13-38 % of commanded lateral g (yaw-hold tuning needed).
+Dec 7b sim (estimates, [details](docs/braking.md#dec-7b-follow-up-approved-dec-7)): decel trim fixes every stop after the first (first stop 120 lb still ~0.20 g); closed-loop yaw holds 68-95 % of the turn (open loop 11-38 %) but hits the grip limit at mu 0.35; pads are needed for 15 ft from 10 mph with 200 lb in every grip scenario.
+Dec 7 sim: no wheel lock in any case; stops from 8 mph 14.3-16.0 ft and from 10 mph 20.9-23.5 ft (**miss 10 / 15 ft**: 0.18 g alone can't, pads not modeled); light rider peaks ~0.21 g (lead sized for 320 lb); a 0.14 g steady turn uses 101 % of the inner rear tire at mu 0.35; open-loop steering holds only 13-38 % of commanded lateral g (yaw-hold tuning needed).
 
 ## Latest changes (Dec 2 evening)
 Kevin approved in the project chat Dec 2 evening. Sim numbers are estimates.

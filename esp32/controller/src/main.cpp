@@ -10,11 +10,12 @@
 //    manual reset (hold mode 3 s while stopped).
 //  - Arming: both boards answering, no fault, throttle released, wheels stopped, and the master's
 //    resting voltage (1 s average, stopped) <= 40.8 V, else "PACK TOO FULL".
-//  - Every slow-down is a jerk-limited (0.5 g/s) profile: pedal 0.08-0.18 g, lift / governor 0.10 g,
+//  - Every slow-down is a jerk-limited profile (1.5 g/s pedal / faults / low battery, 0.5 g/s lift, governor,
+//    reboot stop and acceleration), with a closed-loop decel trim on the brake lead: pedal 0.10-0.18 g, lift / governor 0.10 g,
 //    low battery 0.10 g, faults and kill switch 0.18 g. Never an instant 0. Brake > 5 % overrides
 //    throttle (throttleTargetMps(), the only source of a speed target).
 //  - Hard faults (ramped stop, curvature slews to straight): e-stop / kill / end-of-travel switch,
-//    throttle or brake fault, AS5600 (STATUS MD/ML/MH, AGC pinned > 60 ms, no good read > 100 ms),
+//    throttle or brake fault, AS5600 (STATUS MD/ML/MH on 2 reads, AGC pinned > 60 ms, no good read > 100 ms),
 //    gyro yaw rate vs v x kappa mismatch > 0.25 s. Re-arm: stopped + throttle released.
 //  - Motor-board fault (one board silent > 300 ms, or left/right speed far from the commanded split
 //    > 0.3 s): Disable bit to BOTH boards, latched until the manual reset.
@@ -30,6 +31,7 @@
 #include "lights.h"
 #include "control.h"
 #include <esp_system.h>
+#include <esp_task_wdt.h>
 
 HardwareSerial Bus(2);
 
@@ -132,11 +134,19 @@ void setup() {
   Serial.printf("reset reason: %s (%d)%s\n", resetReasonName(rr), (int)rr,
                 wdReset ? " -> manual reset needed: hold mode 3 s while stopped" : "");
   controlInit(ctl, wdReset);
-  enableLoopWDT();  // loop stuck > 5 s -> task watchdog reboot (the boards soft-brake after 200 ms anyway)
 
   brakeInit();
   sensorsInit();
   lightsInit();
+
+  // Loop watchdog: loop stuck > LOOP_WDT_TIMEOUT_MS (1 s) -> task watchdog panic + reboot (the boards
+  // soft-brake after 200 ms anyway). Reconfigures the IDF task WDT (5 s by default); CPU0 idle stays watched.
+  esp_task_wdt_config_t wdt = {};
+  wdt.timeout_ms = LOOP_WDT_TIMEOUT_MS;
+  wdt.idle_core_mask = 1 << 0;
+  wdt.trigger_panic = true;
+  if (esp_task_wdt_reconfigure(&wdt) != ESP_OK) Serial.println("WARNING: task watchdog reconfigure failed");
+  enableLoopWDT();
 
   Serial.printf("Reboot Kart controller (BRAKE_INPUT=%s, cap %.0f mph). Disarmed; waiting for both boards.\n",
                 BRAKE_INPUT == BRAKE_INPUT_LOADCELL ? "LOADCELL" : "HALL", SPEED_CAP_MPH);
@@ -201,18 +211,18 @@ void loop() {
     lightsUpdate(now, li);
   }
 
-  if (now - lastPrintMs >= 200) {
+  if (now - lastPrintMs >= 200) {  // ~300 chars at 115200 = 26 ms of TX buffer, well under the 1 s watchdog
     lastPrintMs = now;
     Serial.printf("%s mode=%.0fmph thr=%.2f brk=%.2f dec=%.2fg vref=%.2f | estop=%d thrF=%d brkF=%d L%d R%d yawF=%d bdF=%d "
                   "vbat=%.1f rest=%s pk=%.1f%s%s | km/h L%.1f R%.1f | k=%.3f/%.3f lim=%.3f yaw=%.2f/%.2f gyro=%d stF=%d "
-                  "i2cErr=%u lt=%c L%d R%d%s\n",
+                  "i2cErr=%u trim=%.2f aEst=%.3f yaw=%s lt=%c L%d R%d%s\n",
                   out.status, SPEED_MODES_MPH[ctl.mode], thr, brk, out.decelG, ctl.vRef, estop, thrFault, brkFault,
                   boardLink(ID_LEFT, now), boardLink(ID_RIGHT, now), out.yawFault, out.boardFault,
                   fb[ID_LEFT].volts, out.restValid ? (out.packTooFull ? "FULL" : "ok") : "--", ctl.vbatPeak,
                   ctl.vbatPeak > VBAT_PEAK_FLAG_V ? " PEAK>43.5!" : "",
                   out.battStop ? " STOP" : out.battLimp ? " LIMP" : out.battWarn ? " LOW" : "",
                   fb[0].kmh, fb[1].kmh, ctl.kappa, out.kappaReq, out.kappaLim, out.yawTarget,
-                  gyroOk() ? gyroZRadS() : 0.0f, gyroOk(), steerFault(now), (unsigned)i2cErrorCount(), lightsState(),
+                  gyroOk() ? gyroZRadS() : 0.0f, gyroOk(), steerFault(now), (unsigned)i2cErrorCount(), out.leadScale, out.aEstG, ctl.yawClosedLoop ? "PI" : "P", lightsState(),
                   out.cmdL, out.cmdR, out.disable ? " DISABLE" : "");
   }
 }

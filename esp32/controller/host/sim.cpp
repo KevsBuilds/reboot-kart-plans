@@ -34,8 +34,22 @@ struct Kart {
 struct Result {
   double vEvent, dist, time, peakG, peakUtil, utilBefore, slideFt, offsetFt;
   double latHeldG, latCmdG;  // steady-turn mode: lateral g held vs commanded (v^2 kappa)
-  bool lock;
+  double yawRatio, gripPeakSteady;  // steady-turn mode: yaw achieved / commanded (last 1 s), peak grip used
+  double leadScaleEnd;
+  bool lock, padsCapped;
 };
+
+// Per-run options (defaults = firmware behaviour, no pads).
+struct Opts {
+  double brakeCapG = 0;      // 0 = firmware BRAKE_CAP_G; otherwise controlSetBrakeCap()
+  bool yawClosedLoop = YAW_CLOSED_LOOP;
+  double leadScale0 = -1;    // < 0 = boot value (1.0); else a learned trim from an earlier stop
+  double padMu = 0;          // scrub pads at the end of pedal travel (FULL_BRAKE only); 0 = no pads
+};
+static Opts gOpt;
+// Scrub pads: spring-limited to 60 lb normal force per side, engage over 0.1 s once the pedal is at the
+// end of travel, rub on the rear tire tread; the pad force can't exceed that tire's grip (mu N).
+static const double PAD_SPRING_N = 60 * 0.45359237 * 9.80665, PAD_ENGAGE_S = 0.1;
 
 enum Case { FULL_BRAKE, KILL, FAULT_TURN };
 
@@ -66,6 +80,9 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
   CtrlIn in;
   CtrlOut out;
   controlInit(st, false);
+  if (gOpt.brakeCapG > 0) controlSetBrakeCap(st, (float)gOpt.brakeCapG);
+  st.yawClosedLoop = gOpt.yawClosedLoop;
+  if (gOpt.leadScale0 > 0) st.leadScale = (float)gOpt.leadScale0;
   in.linkL = in.linkR = true;
   in.vbat = (float)k.V;
   in.vbatValid = true;
@@ -125,6 +142,7 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
   double lockTimer[2] = {0, 0};
   double offsetDir = 0;
   double headingAtEvent = 0, xE = 0, yE = 0;
+  double yawSum = 0, yawCmdSum = 0;
   bool rightPending = false;
   int16_t pendingR = 0;
 
@@ -191,6 +209,14 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
       utilMax = std::fmax(utilMax, util);
       double I = (d[s] * k.V - k.Ke * w[s]) / k.R;
       Tm[s] = k.Ke * I;
+      if (gOpt.padMu > 0 && cs == FULL_BRAKE && eventDone) {
+        double pad = gOpt.padMu * PAD_SPRING_N * std::fmin(1.0, (t - tEvent) / PAD_ENGAGE_S);
+        if (pad > k.mu * N[s]) {
+          pad = k.mu * N[s];
+          res.padsCapped = true;
+        }
+        Tm[s] -= pad * k.rw * std::tanh(w[s] * k.rw / 0.02);  // kinetic friction, smooth through 0
+      }
       // lock detection
       if (eventDone && !stoppedFlag && std::fabs(vxw) > 0.5 && std::fabs(w[s] * k.rw) < 0.1 * std::fabs(vxw)) {
         lockTimer[s] += dt;
@@ -199,15 +225,23 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
         lockTimer[s] = 0;
       }
     }
-    if (gTrace && it % 200 == 0 && t > tEvent - 2.1)
-      std::printf("t=%.2f vx=%.3f wL=%.3f wR=%.3f util=%.2f NL=%.0f FxL=%.0f FyL=%.0f vRef=%.3f aRef=%.2f cmd=%d/%d ax=%.2f r=%.3f\n", t - tEvent, vx, wL * k.rw, wR * k.rw, utilMax, N[0], Fx[0], Fy[0], st.vRef, st.aRef, out.cmdL, out.cmdR, ax / G, r);
+    if (gTrace && it % 200 == 0 && (t > tEvent - 0.05 || steadyOnly))
+      std::printf("t=%.2f vx=%.3f wL=%.3f wR=%.3f util=%.2f NL=%.0f FxL=%.0f FyL=%.0f vRef=%.3f aRef=%.2f cmd=%d/%d ax=%.2f r=%.3f aEst=%.3f ls=%.2f yI=%.2f st=%s\n", t - tEvent, vx, wL * k.rw, wR * k.rw, utilMax, N[0], Fx[0], Fy[0], st.vRef, st.aRef, out.cmdL, out.cmdR, ax / G, r, out.aEstG, st.leadScale, st.yawI, out.status);
     if (it == 0 || (t > preRoll - 0.5 && !eventDone)) res.utilBefore = std::fmax(res.utilBefore, utilMax);
-    if (steadyOnly && t >= preRoll) {
-      res.latHeldG = ayF / G;
-      res.latCmdG = vx * vx * st.kappa / G;
-      res.vEvent = vx / MPS_PER_MPH;
-      res.utilBefore = utilMax;
-      return res;
+    if (steadyOnly) {
+      if (t > 0.5) res.gripPeakSteady = std::fmax(res.gripPeakSteady, utilMax);
+      if (t > preRoll - 1.0) {  // average the last 1 s
+        yawSum += r;
+        yawCmdSum += vx * st.kappa;
+      }
+      if (t >= preRoll) {
+        res.latHeldG = ayF / G;
+        res.latCmdG = vx * vx * st.kappa / G;
+        res.vEvent = vx / MPS_PER_MPH;
+        res.yawRatio = yawCmdSum != 0 ? yawSum / yawCmdSum : 0;
+        res.leadScaleEnd = st.leadScale;
+        return res;
+      }
     }
     if (eventDone && !stoppedFlag) res.peakUtil = std::fmax(res.peakUtil, utilMax);
     // ---- dynamics ----
@@ -245,6 +279,7 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
       }
     }
   }
+  res.leadScaleEnd = st.leadScale;
   res.dist = (dist - distStart) / FT;
   res.time = stoppedFlag ? tStop : -1;
   res.offsetFt = offsetDir / FT;
@@ -252,20 +287,26 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
 }
 
 // ./build/sim                       full table
-// ./build/sim trace RIDER MPH CASE    time trace at mu 0.35 (CASE 0 brake, 1 kill, 2 fault mid-turn)
+// ./build/sim trace RIDER MPH CASE [MU CAP PADMU YAWCL STEADY]   time trace (CASE 0 brake, 1 kill, 2 fault mid-turn)
 int main(int argc, char **argv) {
   if (argc > 1 && !std::strcmp(argv[1], "trace")) {
     gTrace = true;
-    runCase(0.35, argc > 2 ? atof(argv[2]) : 120, argc > 3 ? atof(argv[3]) : 4, argc > 4 ? (Case)atoi(argv[4]) : FULL_BRAKE);
+    double mu = argc > 5 ? atof(argv[5]) : 0.35;
+    if (argc > 6) gOpt.brakeCapG = atof(argv[6]);
+    if (argc > 7) gOpt.padMu = atof(argv[7]);
+    if (argc > 8) gOpt.yawClosedLoop = atoi(argv[8]) != 0;
+    bool steady = argc > 9 && atoi(argv[9]) != 0;
+    runCase(mu, argc > 2 ? atof(argv[2]) : 120, argc > 3 ? atof(argv[3]) : 4, argc > 4 ? (Case)atoi(argv[4]) : FULL_BRAKE,
+            !steady, steady);
     return 0;
   }
   const double mus[] = {0.35, 0.45, 0.55};
   const double riders[] = {120, 200};
   const double speeds[] = {4, 7, 8, 10};
   const char *names[] = {"full brake", "kill switch", "fault mid-turn"};
-  std::printf("Reboot Kart sim (controller code + kart model; ESTIMATES). Brake cap %.2f g, fault %.2f g, jerk %.1f g/s, "
+  std::printf("Reboot Kart sim (controller code + kart model; ESTIMATES). Brake cap %.2f g, fault %.2f g, brake jerk %.1f g/s, "
               "turn cap %.2f g, kappa slew %.1f 1/m/s. Kart 121 lb, V 40.0.\n\n",
-              BRAKE_CAP_G, FAULT_DECEL_G, JERK_G_PER_S, TURN_CAP_G, KAPPA_SLEW_PER_M_PER_S);
+              BRAKE_CAP_G, FAULT_DECEL_G, JERK_BRAKE_G_PER_S, TURN_CAP_G, KAPPA_SLEW_PER_M_PER_S);
   std::printf("| mu | rider lb | from mph | case | stop ft | time s | peak g | peak grip used | lock | "
               "rear slide ft | offset ft | flag |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
   int flagged = 0;
@@ -306,16 +347,71 @@ int main(int argc, char **argv) {
       std::printf("| %.2f | %.0f %% | %.0f %% |\n", mu, 100 * std::hypot(dFx / 2, fyL) / (mu * NL),
                   100 * std::hypot(dFx / 2, fyR) / (mu * NR));
   }
-  // Steering yaw balance: hold a full-lock request for 4 s (turn cap applies) and see what lateral g the
-  // controller actually holds. Open-loop mix + yaw hold (YAW_KP, +-YAW_CORR_MAX) on voltage-mode boards.
-  std::printf("\nSteady turn, full lock requested, 4 s (no event):\n\n| mu | rider lb | mph | lat g commanded | lat g held | "
-              "held / commanded | grip used |\n|---|---|---|---|---|---|---|\n");
-  for (double mu : mus)
+  // ---- Decel trim: first stop after boot (lead scale 1.0) vs the next stop (scale learned on the first) ----
+  std::printf("\nDecel trim (full brake, cap %.2f g, goal peak <= %.3f g): first stop after boot vs the next stop with "
+              "the learned lead scale.\n\n| mu | rider lb | from mph | first: peak g / ft / scale after | learned: peak g / ft "
+              "| meets cap + 5 %%? |\n|---|---|---|---|---|---|\n",
+              BRAKE_CAP_G, BRAKE_CAP_G * (1 + DECEL_TRIM_OVER_FRAC));
+  for (double mu : {0.45})
     for (double rider : riders)
       for (double v : speeds) {
-        Result r = runCase(mu, rider, v, FAULT_TURN, false, true);
-        std::printf("| %.2f | %.0f | %.0f (%.1f) | %.3f | %.3f | %.0f %% | %.0f %% |\n", mu, rider, v, r.vEvent, r.latCmdG,
-                    r.latHeldG, r.latCmdG > 0 ? 100 * r.latHeldG / r.latCmdG : 0.0, 100 * r.utilBefore);
+        gOpt = Opts();
+        Result a = runCase(mu, rider, v, FULL_BRAKE);
+        gOpt.leadScale0 = a.leadScaleEnd;
+        Result b = runCase(mu, rider, v, FULL_BRAKE);
+        gOpt = Opts();
+        double lim = BRAKE_CAP_G * (1 + DECEL_TRIM_OVER_FRAC) + 5e-4;
+        std::printf("| %.2f | %.0f | %.0f | %.3f / %.1f / %.2f | %.3f / %.1f | first %s, learned %s |\n", mu, rider, v,
+                    a.peakG, a.dist, a.leadScaleEnd, b.peakG, b.dist, a.peakG <= lim ? "yes" : "NO",
+                    b.peakG <= lim ? "yes" : "NO");
       }
+
+  // ---- Steering: open-loop yaw hold vs closed-loop yaw-rate mode, steady turn at full lock ----
+  std::printf("\nSteady turn, full lock requested, 4 s, no event. Yaw = achieved / commanded (v x kappa, last 1 s); grip = "
+              "peak rear tire use after 0.5 s.\nOpen loop: P %.2f, clamp +-%.0f %%. Closed loop: PI %.1f / %.1f, clamp "
+              "+-%.0f %%.\n\n| mu | rider lb | mph | lat g cmd | open loop: yaw / grip | closed loop: yaw / grip |\n"
+              "|---|---|---|---|---|---|\n",
+              YAW_HOLD_KP, 100 * YAW_HOLD_CLAMP_FRAC, YAW_CL_KP, YAW_CL_KI, 100 * YAW_CL_CLAMP_FRAC);
+  for (double mu : mus)
+    for (double rider : riders)
+      for (double v : {4.0, 7.0, 10.0}) {
+        gOpt = Opts();
+        gOpt.yawClosedLoop = false;
+        Result o = runCase(mu, rider, v, FAULT_TURN, false, true);
+        gOpt.yawClosedLoop = true;
+        Result c = runCase(mu, rider, v, FAULT_TURN, false, true);
+        gOpt = Opts();
+        std::printf("| %.2f | %.0f | %.0f | %.3f | %.0f %% / %.0f %% | %.0f %% / %.0f %%%s |\n", mu, rider, v, o.latCmdG,
+                    100 * o.yawRatio, 100 * o.gripPeakSteady, 100 * c.yawRatio, 100 * c.gripPeakSteady,
+                    c.gripPeakSteady >= 0.999 ? " SLIDE" : "");
+      }
+
+  // ---- Grip-test scenario: brake cap from a measured mu, with and without the scrub pads ----
+  std::printf("\nGrip-test scenario: brake cap = 0.85 x 0.65 mu / (1 + 0.258 mu), clamped to the %.2f g ceiling; tire mu = "
+              "that mu; full pedal (pads engage at end of travel, 60 lb/side spring, never above tire grip). First stop "
+              "after boot. Cells: stop ft, peak g; (<=10) / (<=15) = meets that target, x = misses 15 ft.\n\n"
+              "| mu | cap g | rider lb | from mph | no pads | pads mu 0.15 | pads mu 0.5 |\n|---|---|---|---|---|---|---|\n",
+              BRAKE_CAP_CEILING_G);
+  for (double mu : {0.45, 0.55, 0.65}) {
+    double capRaw = 0.85 * 0.65 * mu / (1 + 0.258 * mu), cap = std::fmin(capRaw, (double)BRAKE_CAP_CEILING_G);
+    for (double rider : riders)
+      for (double v : {7.0, 8.0, 10.0}) {
+        char cells[3][64];
+        double padMus[3] = {0, 0.15, 0.5};
+        for (int q = 0; q < 3; q++) {
+          gOpt = Opts();
+          gOpt.brakeCapG = cap;
+          gOpt.padMu = padMus[q];
+          Result r = runCase(mu, rider, v, FULL_BRAKE);
+          const char *mark = r.dist <= 10.0 ? "(<=10)" : r.dist <= 15.0 ? "(<=15)" : "x";
+          std::snprintf(cells[q], sizeof cells[q], "%.1f ft, %.2f g %s%s%s", r.dist, r.peakG, mark, r.lock ? " LOCK" : "",
+                        r.peakUtil >= 0.999 && !r.lock ? " SLIDE" : "");
+        }
+        gOpt = Opts();
+        char capS[32];
+        std::snprintf(capS, sizeof capS, capRaw > cap ? "%.3f (calc %.3f)" : "%.3f", cap, capRaw);
+        std::printf("| %.2f | %s | %.0f | %.0f | %s | %s | %s |\n", mu, capS, rider, v, cells[0], cells[1], cells[2]);
+      }
+  }
   return 0;
 }

@@ -17,7 +17,8 @@ static const float MPU_LSB_PER_DPS = 131.0f;  // +-250 deg/s
 static uint32_t lastPollMs = 0;
 
 static float wheelDeg = 0.0f;
-static bool asStatusOk = false;    // last successful STATUS read: MD=1, ML=0, MH=0
+static bool asStatusOk = false;    // false after AS5600_STATUS_BAD_READS consecutive reads with MD=0, ML or MH
+static uint8_t asBadReads = 0;
 static uint32_t asLastGoodMs = 0;  // 0 = never
 static bool agcAtLimit = false;
 static uint32_t agcLimitSinceMs = 0;
@@ -103,9 +104,16 @@ void sensorsInit() {
 static void pollAs5600(uint32_t now) {
   uint8_t b[3], agc = 0;
   if (!i2cRead(AS5600_ADDR, AS5600_STATUS, b, 3)) return;  // I2C error: not a good read
-  // MD=0, ML=1 or MH=1 -> steerFault() at once
-  asStatusOk = (b[0] & AS5600_MD) && !(b[0] & (AS5600_ML | AS5600_MH));
-  if (!asStatusOk) return;
+  // MD=0, ML=1 or MH=1 on 2 consecutive reads (20 ms) -> steerFault(). A single bad read only skips the
+  // angle (the last good one is kept; the 100 ms no-good-read timeout still applies).
+  bool good = (b[0] & AS5600_MD) && !(b[0] & (AS5600_ML | AS5600_MH));
+  if (!good) {
+    if (asBadReads < 255) asBadReads++;
+    if (asBadReads >= AS5600_STATUS_BAD_READS) asStatusOk = false;
+    return;
+  }
+  asBadReads = 0;
+  asStatusOk = true;
   if (!i2cRead(AS5600_ADDR, AS5600_AGC, &agc, 1)) return;
   bool atLimit = agc == 0 || agc >= AS5600_AGC_MAX;
   if (atLimit && !agcAtLimit) agcLimitSinceMs = now;

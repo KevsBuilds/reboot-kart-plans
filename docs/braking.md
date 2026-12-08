@@ -10,7 +10,7 @@ Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed v
 | Constant (limits.h) | Old (Dec 2) | New | Notes |
 |---|---|---|---|
 | `BRAKE_PEDAL_MAX_G` | 0.30 (`BRAKE_MAX_G`) | **0.18**, approved Dec 7 | proportional pedal |
-| `BRAKE_PEDAL_MIN_G` | 0.08 (`BRAKE_MIN_G`) | 0.08 (unchanged) | just past the 5 % threshold; below lift-off 0.10 (old quirk, kept) |
+| `BRAKE_PEDAL_MIN_G` | 0.08 (`BRAKE_MIN_G`) | **0.10**, approved Dec 7 (7b) | a light press is never weaker than lift-off (static_assert) |
 | `FAULT_DECEL_G` | 0.30 | **0.18**, approved Dec 7 | every hard fault + kill switch / e-stop; always ramped |
 | `LIFT_DECEL_G` | 0.10 | 0.10, approved Dec 7 | throttle lift, overspeed governor |
 | `LOWBATT_STOP_DECEL_G` | 0.10 (used lift) | 0.10, approved Dec 7 | battery stop |
@@ -20,7 +20,8 @@ Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed v
 | `TURN_CAP_G` | 0.40 (`LAT_G_MAX`) / 0.35 (`COMBINED_G_MAX`) | **0.14**, approved Dec 7 | kappa_max = 0.14 g / max(v, 1 m/s)^2 |
 | `TURN_CAP_CEILING_G` | none | **0.18** static_assert, approved Dec 7 | |
 | `ACCEL_BEGINNER_G` / `NORMAL` / `SPORT` | `RAMP_UP` 15 units/50 ms (~0.17 g at 41.4 V) | **0.15 / 0.15 / 0.20**, approved Dec 7 | |
-| `JERK_G_PER_S` | none | **0.5**, approved Dec 7 | accel and decel commands; drive torque drops at once when a slow-down starts |
+| `JERK_BRAKE_G_PER_S` | none | **1.5**, approved Dec 7 (7b) | pedal, kill switch / faults, low-battery stop |
+| `JERK_DRIVE_G_PER_S` | none | **0.5**, approved Dec 7 | acceleration, throttle lift, governor, reboot-while-rolling stop; drive torque drops at once when a slow-down starts |
 | `KAPPA_SLEW_PER_M_PER_S` | `STEER_LIMIT_TAU_S` 0.25 / `STEER_FAULT_SLEW_S` 0.3 | **0.9 (proposed)** | lock-to-lock 0.967 1/m -> 1.07 s (>= 1.0 s at walking pace) |
 | `CURV_V_FLOOR_MPS` | `V2_FLOOR` 0.25 (m/s)^2 = 0.5 m/s | **1.0**, approved Dec 7 | |
 | `VIRTUAL_LOCK_DEG` | 30 | 30 (kept) | |
@@ -32,7 +33,12 @@ Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed v
 | `YAW_MISMATCH_RAD_S` / `FRAC` / `MS` | none | **0.35 rad/s + 50 % of target, > 0.25 s, above 1 m/s (proposed)** | conservative start; tighten after Jan 10 logs |
 | `WHEEL_MISMATCH_MPS` / `FRAC` / `MS` | none | **max(1.0 m/s, 30 % of v), > 0.3 s, above 1 m/s (proposed)** | vs the commanded left/right split |
 | `LINK_TIMEOUT_MS` | 300, hard fault, throttle re-arm | 300, **motor-board fault**: Disable to both boards, manual reset | |
-| `AS5600_AGC_FAULT_MS` | none | **60**, approved Dec 7 | MD=0 / ML / MH fault at once |
+| `AS5600_AGC_FAULT_MS` | none | **60**, approved Dec 7 | |
+| `AS5600_STATUS_BAD_READS` | 1 (at once) | **2 consecutive reads** (20 ms), approved Dec 7 (7b) | MD=0 / ML / MH |
+| `LOOP_WDT_TIMEOUT_MS` | 5000 (IDF default) | **1000**, approved Dec 7 (7b) | `esp_task_wdt_reconfigure`, panic -> reboot -> manual reset |
+| `DECEL_TRIM_*` | none | **over 5 % for 100 ms -> lead x down 3.0/s, up 0.05/s, min 0.40; estimate tau 25 ms** (rates proposed), approved Dec 7 (7b) | closed-loop decel trim on the brake lead |
+| `YAW_HOLD_KP` / `YAW_HOLD_CLAMP_FRAC` | `YAW_KP` 0.5 / `YAW_CORR_MAX` 0.10 (params.h) | same values, moved to limits.h (7b) | open-loop yaw hold |
+| `YAW_CLOSED_LOOP` | none | **false** (flag), approved Dec 7 (7b) | PI yaw-rate mode: KP 1.0, KI 2.0 (proposed), clamp +-30 %, integrator +-1.0 m/s |
 | `MANUAL_RESET_HOLD_MS` | none | **3000**, approved Dec 7 | after a watchdog/panic reboot or a motor-board fault |
 | `GYRO_STILL_MS` | 2000 (`GYRO_CAL_MS`) | 2000 | bias only with both wheels at 0 the whole window |
 | MPU6050 `DLPF_CFG` | 4 (~20 Hz) | **3 (~44 Hz)**, approved Dec 7 | config.h `MPU_DLPF_CFG` |
@@ -49,8 +55,59 @@ Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed v
 - **Re-arm** after any other fault: stopped (profile 0, both wheels < 0.1 km/h) + throttle released + fresh resting-voltage check. Arming at boot now waits ~11 s (10 s for the board's voltage reading + 1 s average).
 - **I2C:** any error -> bus recovery (9 SCL clocks, STOP, re-init), counted as `i2cErr=` in the log; not a fault by itself.
 
+## Dec 7b follow-up (approved Dec 7)
+- **Jerk split:** 1.5 g/s for the pedal, kill switch / faults and the low-battery stop; 0.5 g/s for acceleration, throttle lift, governor and the reboot-while-rolling stop.
+- **Pedal minimum 0.10 g** (was 0.08): just past the 5 % threshold the pedal asks 0.104 g, never less than lift-off.
+- **Closed-loop decel trim:** real decel = wheel speed through a 25 ms low-pass, derivative, 25 ms low-pass. Over the requested decel by > 5 % for > 100 ms -> brake lead x scale drops 3.0/s (min 0.40); while braking under the request it creeps up 0.05/s (max 1.0). Kept between stops (learns the rider), 1.0 at boot. **Result: the first stop after boot still overshoots** (120 lb peak 0.20-0.21 g, the transient is over before a 100 ms-confirmed trim can act); **every later stop meets cap + 5 %** (learned peak 0.174-0.186 g at 120 lb; 200 lb unchanged at 0.180-0.184 g). Table below.
+- **AS5600:** MD=0 / ML / MH must be seen on 2 consecutive 10 ms reads (one bad read only skips the angle); AGC rule unchanged (60 ms).
+- **Loop watchdog 1 s** (`esp_task_wdt_reconfigure`, panic on, CPU0 idle still watched); set after the sensors are up.
+- **Yaw modes:** gains/clamps named in limits.h. `YAW_CLOSED_LOOP` (default **off**): target v x kappa, PI on the gyro, +-30 % of the speed command on top of the curvature split, conditional-integration anti-windup, integrator frozen while braking and reset on a fault stop / no gyro / < 0.5 m/s. While braking it may only reduce one side's braking; while driving the sides move equal and opposite (redistribution only).
+- **Wheel-mismatch check changed** (needed for the closed-loop mode): it now compares |R| - |L| to the kinematic split v x kappa x track, not to the command. On voltage-mode boards a yaw correction appears as force, not wheel speed, so the old check read a working closed-loop turn as a dead wheel and disabled both boards (seen in the sim at 4 and 7 mph).
+- **Runtime brake cap** (`controlSetBrakeCap`, clamped to the 0.30 g ceiling) for the sim's grip scenarios; the firmware never calls it (stays `BRAKE_CAP_G`).
+
+### Decel trim (sim, mu 0.45, full brake, cap 0.18 g, goal <= 0.189 g)
+| Rider | From | First stop: peak g / ft / scale after | Next stop (learned): peak g / ft |
+|---|---|---|---|
+| 120 lb | 4 mph | 0.210 / 4.0 / 0.57 | 0.174 / 4.6 |
+| 120 lb | 7 mph | 0.204 / 10.9 / 0.76 | 0.186 / 11.0 |
+| 120 lb | 8 mph | 0.203 / 13.9 / 0.77 | 0.186 / 13.9 |
+| 120 lb | 10 mph | 0.200 / 21.1 / 0.78 | 0.186 / 21.0 |
+| 200 lb | 4-10 mph | 0.180-0.184 / 4.7-21.8 / 1.00 | same |
+
+To also fix the first stop: a tracking term on (profile - wheel) or a lower boot lead (heavier riders would then brake softer until it creeps up). Not done; needs approval.
+
+### Steering: open-loop vs closed-loop yaw (sim, steady turn, full lock, 4 s)
+Achieved / commanded yaw rate (last 1 s) and peak rear-tire grip use:
+
+| mu | Rider | 4 mph open / closed | 7 mph open / closed | 10 mph open / closed |
+|---|---|---|---|---|
+| 0.35 | 120 | 38 % (39 %) / 83 % (94 %) | 26 % (25 %) / 95 % (**100 % slide**) | 19 % (21 %) / 85 % (88 %) |
+| 0.35 | 200 | 32 % (32 %) / 68 % (74 %) | 21 % (20 %) / 92 % (100 %) | 15 % (17 %) / 77 % (84 %) |
+| 0.45 | 120 | 38 % (30 %) / 83 % (73 %) | 26 % (19 %) / 95 % (80 %) | 19 % (16 %) / 85 % (69 %) |
+| 0.45 | 200 | 32 % (25 %) / 68 % (58 %) | 21 % (15 %) / 92 % (78 %) | 15 % (13 %) / 77 % (65 %) |
+| 0.55 | 120 | 38 % (25 %) / 83 % (60 %) | 26 % (16 %) / 95 % (65 %) | 19 % (13 %) / 85 % (56 %) |
+| 0.55 | 200 | 32 % (20 %) / 68 % (47 %) | 21 % (13 %) / 92 % (63 %) | 15 % (11 %) / 77 % (54 %) |
+
+Closed loop gets 68-95 % of the commanded turn (open loop 11-38 %). Once the turn is actually held, the yaw balance makes the 0.14 g turn cap reach the grip limit at mu 0.35 (as the analytic table predicted: 101 % inner tire). Keep `YAW_CLOSED_LOOP` off until it is tuned on the kart (Jan 10 at 4 mph first) and the turn cap is checked against the measured mu.
+
+### Grip-test scenario (sim): brake cap = 0.85 x 0.65 mu / (1 + 0.258 mu)
+Full pedal, first stop after boot, tire mu = the scenario mu. Pads: at end of pedal travel, 60 lb/side spring, engage over 0.1 s, pad force never above that tire's grip. Stop ft; **bold = <= 10 ft**, plain = <= 15 ft, x = misses 15 ft. "slide" = a rear tire hit 100 % of its grip (no wheel locked in any case).
+
+| mu (cap) | Rider | From | No pads | Pads mu 0.15 | Pads mu 0.5 |
+|---|---|---|---|---|---|
+| 0.45 (0.223 g) | 120 | 7 / 8 / 10 | **9.3** / 11.8 / 17.9 x | **7.9** / 10.2 / 15.8 x (slide) | **6.8** / **8.8** / 13.8 (slide) |
+| 0.45 (0.223 g) | 200 | 7 / 8 / 10 | 10.1 / 12.7 / 18.6 x | **8.6** / 10.7 / 16.3 x | **7.0** / **9.2** / 14.7 (slide) |
+| 0.55 (0.266 g) | 120 | 7 / 8 / 10 | **8.2** / 10.4 / 15.6 x | **7.0** / **9.0** / 13.9 (slide) | **5.9** / **7.6** / 11.7 (slide) |
+| 0.55 (0.266 g) | 200 | 7 / 8 / 10 | **9.8** / 12.1 / 17.7 x | **7.8** / **9.8** / 14.5 | **6.3** / **8.1** / 12.6 (slide) |
+| 0.65 (0.300 g, calc 0.308, clamped) | 120 | 7 / 8 / 10 | **8.0** / **10.0** / 14.6 | **6.7** / **8.6** / 13.3 | **5.4** / **7.0** / 11.0 (slide) |
+| 0.65 (0.300 g) | 200 | 7 / 8 / 10 | **9.8** / 12.1 / 17.7 x | **7.8** / **9.8** / 14.5 | **5.8** / **7.5** / 11.6 (slide) |
+
+- **10 ft from 8 mph** needs pads (mu 0.15 at cap >= 0.266, or mu 0.5 at any cap) for the 200 lb rider. **15 ft from 10 mph** needs pads in every scenario for 200 lb; pads mu 0.5 make it at every cap, but take a rear tire to its grip limit.
+- **The 200 lb rider tops out at ~0.24 g electronically** (same at caps 0.266 and 0.300): the 0.30 g-ceiling current clamp uses the measured wheel speed, which is 25-75 ms stale plus the 64 ms board filter, so it bites ~20 % early. Doesn't matter at the approved 0.18 g; matters if the cap is raised after a grip test. Fix would be latency compensation in that clamp (not done; safety logic, needs approval).
+- The 120 lb rider overshoots the cap on the first stop (0.25 g at cap 0.223); see the decel trim above.
+
 ## Sim (Dec 7, approved limits)
-Host build of the real controller code + kart model (`esp32/controller/host/sim.cpp`): mu, load transfer (rear 65 % static, h/L 12.4/48), rear-only braking, casters with no lateral or braking force, rear friction circles, yaw balance, motor/board model, 50 ms bus timing. Kart 121 lb, 40.0 V. Full 72-row table: [`esp32/controller/host/sim-results-dec7.md`](../esp32/controller/host/sim-results-dec7.md). Summary (stop ft; identical within 0.1 ft across mu 0.35-0.55 because no case locks):
+Host build of the real controller code + kart model (`esp32/controller/host/sim.cpp`): mu, load transfer (rear 65 % static, h/L 12.4/48), rear-only braking, casters with no lateral or braking force, rear friction circles, yaw balance, motor/board model, 50 ms bus timing. Kart 121 lb, 40.0 V. Full tables (re-run Dec 7b): [`esp32/controller/host/sim-results-dec7b.md`](../esp32/controller/host/sim-results-dec7b.md). The summary below is the Dec 7 run; with the Dec 7b brake jerk (1.5 g/s) stops are 0.4-1.7 ft shorter (10 mph: 21.1 / 21.8 ft at 120 / 200 lb, was 21.5 / 23.5; 8 mph: 13.9 / 14.6 ft, was 14.3 / 15.9). Dec 7 table kept: `sim-results-dec7.md`. Summary (stop ft; identical within 0.1 ft across mu 0.35-0.55 because no case locks):
 
 | From | 120 lb rider: brake / kill / fault mid-turn | 200 lb rider | Flag |
 |---|---|---|---|
@@ -83,7 +140,7 @@ The Gyroor boards have no current limit and only a ~64 ms input filter. Setting 
 ## How it works
 - **Regen from the boards.** All electronic braking is regen (block commutation); near 0 speed it becomes shorted-winding braking.
 - **Ramp set in g.** `stepForDecel()` turns a deceleration (g) into a command step per 50 ms using the master's voltage (1000 units ~ V x 0.307 mph). 0.30 g at 41.4 V is about 26 units per step.
-- **Proportional pedal.** Brake input above 5 % overrides throttle: 0.08 g at the threshold up to **0.18 g** (Dec 7; was 0.30) at full load-cell (or Hall trigger) travel. Jerk-limited at 0.5 g/s.
+- **Proportional pedal.** Brake input above 5 % overrides throttle: **0.10 g** (Dec 7b; was 0.08) at the threshold up to **0.18 g** (Dec 7; was 0.30) at full load-cell (or Hall trigger) travel. Jerk-limited at 1.5 g/s (Dec 7b).
 - **Lift-off** (throttle released or reduced, overspeed governor): 0.10 g. Low-battery stop and reboot-while-rolling stop: 0.10 g.
 - **Faults** (kill switch / e-stop, end-of-travel switch, throttle/brake fault, AS5600, gyro yaw mismatch): ramped stop at **0.18 g** (Dec 7; was 0.30), never an instant 0. Re-arm: stopped + throttle released. Motor-board fault: Disable to both boards, manual reset.
 - **Feedforward.** While slowing, the command is held `lead` below the speed profile (Dec 7: profile, not measured wheel), so braking current builds now. The profile starts from the measured wheel speed.

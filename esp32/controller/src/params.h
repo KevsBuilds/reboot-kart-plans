@@ -43,7 +43,4 @@ static constexpr float STOPPED_KMH        = 0.1f;   // both wheel replies below 
 // ---- Steering geometry (Dec 2) ----
 static constexpr float WHEELBASE_M        = 1.194f;  // 47 in, rear axle to caster pivots (ESTIMATE, CAD)
 static constexpr float TRACK_M            = 0.744f;  // 29.3 in, rear wheel centers (ESTIMATE, CAD)
-// Gyro yaw-rate hold (MPU6050, optional: missing or bad read -> open-loop mix, NOT a fault)
-static constexpr float YAW_KP             = 0.5f;    // (m/s per side) per (rad/s) x 2/TRACK; tune at 4 / 7 mph before Feb 7
-static constexpr float YAW_CORR_MAX       = 0.10f;   // correction clamp, fraction of |command|
-static constexpr float YAW_MIN_SPEED_MS   = 0.5f;    // hold only above this measured speed
+// Yaw-hold gains and clamps: limits.h (YAW_HOLD_*, YAW_CL_*).

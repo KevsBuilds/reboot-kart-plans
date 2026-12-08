@@ -251,7 +251,7 @@ static void testFaultRamp() {
   for (int i = 0; i < 200; i++) {
     float kPrev = r.st.kappa;
     r.step();
-    if (std::fabs(r.st.aRef - a0) > JERK_G_PER_S * G_MPS2 * CMD_PERIOD_S + 1e-4f && r.st.aRef != 0.0f) ok = false;
+    if (std::fabs(r.st.aRef - a0) > JERK_BRAKE_G_PER_S * G_MPS2 * CMD_PERIOD_S + 1e-4f && r.st.aRef != 0.0f) ok = false;
     if (std::fabs(r.st.kappa) > std::fabs(kPrev) + 1e-6f) kOk = false;
     peakA = std::fmax(peakA, std::fabs(r.st.aRef));
     a0 = r.st.aRef;
@@ -395,6 +395,171 @@ static void testYawHold() {
   CHECK(r.out.yawFault && !r.st.armed && r.st.faultStop);
 }
 
+// Largest |change in aRef| per step over n steps
+static float maxJerk(Rig &r, int n) {
+  float m = 0, a0 = r.st.aRef;
+  for (int i = 0; i < n; i++) {
+    r.step();
+    if (r.st.vRef != 0.0f) m = std::fmax(m, std::fabs(r.st.aRef - a0) / CMD_PERIOD_S);
+    a0 = r.st.aRef;
+  }
+  return m / G_MPS2;  // g/s
+}
+
+static void testJerkSplit() {
+  const float eps = 1e-3f;
+  {  // pedal: firm
+    Rig r;
+    r.cruise(4.0f);
+    r.in.brk = 1.0f;
+    float j = maxJerk(r, 10);
+    CHECK(j <= JERK_BRAKE_G_PER_S + eps && j > JERK_DRIVE_G_PER_S + eps);
+  }
+  {  // kill switch: firm
+    Rig r;
+    r.cruise(4.0f);
+    r.in.estop = true;
+    float j = maxJerk(r, 10);
+    CHECK(j <= JERK_BRAKE_G_PER_S + eps && j > JERK_DRIVE_G_PER_S + eps);
+  }
+  {  // low-battery stop: firm
+    Rig r;
+    r.cruise(4.0f);
+    r.in.vbat = 34.0f;
+    r.run(1500);
+    float j = maxJerk(r, 20);
+    CHECK(r.out.battStop);
+    CHECK(j <= JERK_BRAKE_G_PER_S + eps);
+  }
+  {  // throttle lift: gentle
+    Rig r;
+    r.cruise(4.0f);
+    r.in.thr = 0.0f;
+    float j = maxJerk(r, 20);
+    CHECK(j <= JERK_DRIVE_G_PER_S + eps && j > 0.0f);
+  }
+  {  // acceleration: gentle
+    Rig r;
+    r.run(1200);
+    r.in.thr = 1.0f;
+    float j = maxJerk(r, 20);
+    CHECK(j <= JERK_DRIVE_G_PER_S + eps && j > 0.0f);
+  }
+}
+
+static void testPedalMin() {
+  Rig r;
+  r.cruise(4.0f);
+  r.in.thr = 1.0f;
+  r.in.brk = BRAKE_OVERRIDE_THRESH + 0.001f;
+  r.step();
+  CHECK(r.out.pedal);
+  CHECK(r.out.decelG >= LIFT_DECEL_G - 1e-6f);
+  CHECK(std::fabs(r.out.decelG - BRAKE_PEDAL_MIN_G) < 0.005f);  // 0.10 + 0.051 x 0.08
+  r.in.brk = 1.0f;
+  r.step();
+  CHECK(std::fabs(r.out.decelG - BRAKE_PEDAL_MAX_G) < 1e-5f);
+}
+
+// Plant whose wheels slow at 'gain' x the profile rate while braking
+static void runPlant(Rig &r, float gain, int n) {
+  r.follow = false;
+  float v = r.out.vMs;
+  for (int i = 0; i < n && v > 0.05f; i++) {
+    r.setWheels(v);
+    r.step();
+    if (r.out.braking) v = std::fmax(0.0f, v - gain * std::fabs(r.st.aRef) * CMD_PERIOD_S);
+  }
+}
+
+static void testDecelTrim() {
+  {  // kart brakes 25 % harder than asked -> lead scale comes down
+    Rig r;
+    r.cruise(4.0f);
+    r.in.brk = 1.0f;
+    runPlant(r, 1.25f, 60);
+    CHECK(r.st.leadScale < 0.95f);
+    CHECK(r.st.leadScale >= DECEL_TRIM_MIN);
+  }
+  {  // kart brakes 10 % softer -> never scaled down; a low scale creeps back up, slowly
+    Rig r;
+    r.cruise(4.0f);
+    r.st.leadScale = 0.7f;
+    r.in.brk = 1.0f;
+    runPlant(r, 0.9f, 60);
+    CHECK(r.st.leadScale > 0.7f && r.st.leadScale < 0.7f + DECEL_TRIM_UP_PER_S * 3.0f + 1e-4f);
+  }
+  {  // exactly as asked (within 5 %) -> untouched
+    Rig r;
+    r.cruise(4.0f);
+    r.in.brk = 1.0f;
+    runPlant(r, 1.03f, 60);
+    CHECK(r.st.leadScale >= 0.999f);
+  }
+}
+
+static void testYawClosedLoop() {
+  // Authority clamp and anti-windup: big error while driving straight-ish
+  Rig r;
+  r.st.yawClosedLoop = true;
+  r.cruise(3.0f);
+  r.in.gyroOk = true;
+  r.in.yawRadS = 1.0f;  // way off (no steering asked)
+  bool clampOk = true;
+  for (int i = 0; i < 4; i++) {  // < 0.25 s: before the yaw-mismatch fault
+    r.step();
+    float base = 0.5f * (r.out.cmdL + r.out.cmdR);
+    if (std::fabs(r.out.cmdR - base) > YAW_CL_CLAMP_FRAC * std::fabs(base) + 1.5f) clampOk = false;
+  }
+  CHECK(clampOk);
+  CHECK(std::fabs(r.st.yawI) < 1e-6f);  // saturated toward the error from the start -> no integration
+  CHECK(r.out.cmdR != r.out.cmdL);
+  // Integrator bounded with a small persistent error (not saturated)
+  Rig q;
+  q.st.yawClosedLoop = true;
+  q.cruise(3.0f);
+  q.in.gyroOk = true;
+  q.in.yawRadS = 0.1f;
+  q.run(200);
+  float i1 = q.st.yawI;
+  q.run(5000);
+  CHECK(std::fabs(q.st.yawI) <= YAW_CL_I_MAX_MPS + 1e-6f);
+  CHECK(std::fabs(q.st.yawI) >= std::fabs(i1));
+  // Never adds braking (closed loop too)
+  for (int sgn = -1; sgn <= 1; sgn += 2) {
+    Rig a, b;
+    a.st.yawClosedLoop = b.st.yawClosedLoop = true;
+    a.cruise(3.0f);
+    b.cruise(3.0f);
+    a.in.brk = b.in.brk = 1.0f;
+    a.in.gyroOk = false;
+    b.in.gyroOk = true;
+    bool ok = true;
+    for (int i = 0; i < 20; i++) {
+      b.in.yawRadS = sgn * 0.3f;
+      a.step();
+      b.step();
+      if (b.out.braking &&
+          (std::abs(b.out.cmdL) < std::abs(a.out.cmdL) || std::abs(b.out.cmdR) < std::abs(a.out.cmdR)))
+        ok = false;
+    }
+    CHECK(ok);
+  }
+  // Off by default
+  CtrlState d;
+  controlInit(d, false);
+  CHECK(d.yawClosedLoop == YAW_CLOSED_LOOP && !YAW_CLOSED_LOOP);
+}
+
+static void testBrakeCapRuntime() {
+  CtrlState s;
+  controlInit(s, false);
+  controlSetBrakeCap(s, 0.50f);
+  CHECK(s.brakeCapG == BRAKE_CAP_CEILING_G);  // never above the ceiling
+  controlSetBrakeCap(s, 0.25f);
+  CHECK(std::fabs(s.brakeCapG - 0.25f) < 1e-6f);
+}
+
 int main() {
   testEllipse();
   testCurvature();
@@ -405,6 +570,11 @@ int main() {
   testRebootWhileRolling();
   testBoardFault();
   testYawHold();
+  testJerkSplit();
+  testPedalMin();
+  testDecelTrim();
+  testYawClosedLoop();
+  testBrakeCapRuntime();
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

@@ -68,14 +68,14 @@ float throttleTargetMps(bool armed, float thr, float brk, float capMph, float di
   return dirSign * units / upm;
 }
 
-float latCapG(float brakeG) {
-  float b = clampf(brakeG, 0.0f, BRAKE_CAP_G) / BRAKE_CAP_G;
+float latCapG(float brakeG, float capG) {
+  float b = clampf(brakeG, 0.0f, capG) / capG;
   return TURN_CAP_G * sqrtf(fmaxf(0.0f, 1.0f - b * b));
 }
 
-float kappaLimit(float vMs, float brakeG) {
+float kappaLimit(float vMs, float brakeG, float capG) {
   float v = fmaxf(fabsf(vMs), CURV_V_FLOOR_MPS);
-  return fminf(latCapG(brakeG) * G_MPS2 / (v * v), KAPPA_LOCK);
+  return fminf(latCapG(brakeG, capG) * G_MPS2 / (v * v), KAPPA_LOCK);
 }
 
 float kappaFromWheelDeg(float wheelDeg) {
@@ -98,6 +98,8 @@ void controlInit(CtrlState &st, bool watchdogReset) {
   st.manualReset = watchdogReset;
 }
 
+void controlSetBrakeCap(CtrlState &st, float g) { st.brakeCapG = clampf(g, 0.01f, BRAKE_CAP_CEILING_G); }
+
 void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   const float dt = CMD_PERIOD_S;
   const uint32_t now = in.nowMs;
@@ -106,6 +108,19 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   const bool bothLinks = in.linkL && in.linkR;
   const float vMs = fminf(0.5f * (fabsf(in.kmhL) + fabsf(in.kmhR)) / 3.6f, 15.0f);  // clamp garbage
   out.vMs = vMs;
+  // Real decel from the wheel speeds: low-pass, derivative, low-pass (+ = slowing down)
+  {
+    const float k = dt / (DECEL_EST_TAU_S + dt);
+    if (!st.estInit) {
+      st.vFilt = vMs;
+      st.aEst = 0.0f;
+      st.estInit = true;
+    }
+    float vPrev = st.vFilt;
+    st.vFilt += (vMs - st.vFilt) * k;
+    st.aEst += ((vPrev - st.vFilt) / dt - st.aEst) * k;
+  }
+  out.aEstG = st.aEst / G_MPS2;
   const float vRamp = (in.vbatValid && in.vbat > 20.0f) ? in.vbat : VBAT_DEFAULT_V;
   const float upm = unitsPerMps(vRamp);
 
@@ -164,9 +179,12 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   bool boardMissing = st.everLinked && !bothLinks;
   bool mismatch = false;
   if (!st.boardsDisabled && bothLinks && vMs > WHEEL_CHECK_MIN_MPS) {
+    // Expected split = the kinematic one for the commanded curvature (|R| - |L| = v kappa track, both
+    // directions). Not the command itself: on the voltage-mode boards a yaw correction shows up as force,
+    // not as wheel speed, so comparing to the command would read a working closed-loop turn as a dead wheel.
     float measDiff = fabsf(in.kmhR) / 3.6f - fabsf(in.kmhL) / 3.6f;
-    float cmdDiff = (fabsf((float)st.prevCmdR) - fabsf((float)st.prevCmdL)) / upm;
-    mismatch = fabsf(measDiff - cmdDiff) > fmaxf(WHEEL_MISMATCH_MPS, WHEEL_MISMATCH_FRAC * vMs);
+    float expDiff = vMs * st.kappa * TRACK_M;
+    mismatch = fabsf(measDiff - expDiff) > fmaxf(WHEEL_MISMATCH_MPS, WHEEL_MISMATCH_FRAC * vMs);
   }
   bool mismatchFault = st.wheelBad.update(mismatch, now, WHEEL_MISMATCH_MS);
   if ((boardMissing || mismatchFault) && !st.boardsDisabled) {
@@ -230,12 +248,17 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   }
 
   // Deceleration in use if the profile has to come down (g)
-  float decelG = out.pedal ? BRAKE_PEDAL_MIN_G + clampf(in.brk, 0.0f, 1.0f) * (BRAKE_PEDAL_MAX_G - BRAKE_PEDAL_MIN_G)
+  const float capG = st.brakeCapG;  // = BRAKE_CAP_G in the firmware; pedal max and fault decel scale with it
+  const float pedalMaxG = BRAKE_PEDAL_MAX_G / BRAKE_CAP_G * capG, faultG = FAULT_DECEL_G / BRAKE_CAP_G * capG;
+  float decelG = out.pedal ? BRAKE_PEDAL_MIN_G + clampf(in.brk, 0.0f, 1.0f) * fmaxf(0.0f, pedalMaxG - BRAKE_PEDAL_MIN_G)
                            : LIFT_DECEL_G;
   if (out.battStop) decelG = fmaxf(decelG, LOWBATT_STOP_DECEL_G);
   if (st.rebootStop) decelG = fmaxf(decelG, REBOOT_STOP_DECEL_G);
-  if (st.faultStop) decelG = FAULT_DECEL_G;
-  decelG = fminf(decelG, BRAKE_CAP_G);
+  if (st.faultStop) decelG = faultG;
+  decelG = fminf(decelG, capG);
+  // Jerk: firm for the pedal, faults / kill switch and the low-battery stop; gentle otherwise.
+  const bool firmStop = out.pedal || st.faultStop || out.battStop;
+  const float jerk = (firmStop ? JERK_BRAKE_G_PER_S : JERK_DRIVE_G_PER_S) * G_MPS2;
 
   // ---- Jerk-limited speed profile ----
   bool decelerating = st.vRef != 0.0f && (vTgt * st.vRef <= 0.0f || fabsf(vTgt) < fabsf(st.vRef));
@@ -247,7 +270,6 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   }
   if (decelerating && st.aRef * st.vRef > 0.0f) st.aRef = 0.0f;  // drop drive at once on any slow-down
   float limit = (decelerating ? decelG : MODE_ACCEL_G[st.mode]) * G_MPS2;
-  const float jerk = JERK_G_PER_S * G_MPS2;
   float e = vTgt - st.vRef;
   float aDes = (e == 0.0f) ? 0.0f : signf(e) * fminf(limit, sqrtf(2.0f * jerk * fabsf(e)));
   st.aRef = slewToward(st.aRef, aDes, jerk * dt);
@@ -266,8 +288,19 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   // ---- Command (units) with brake feedforward ----
   float leadUnits = 0.0f;
   float magCmd = fabsf(st.vRef) * upm;
+  // Decel trim: real decel > 5 % over the requested decel for > 100 ms -> shrink the lead; creep back when under.
+  if (braking && bothLinks) {
+    bool over = st.aEst > decelG * G_MPS2 * (1.0f + DECEL_TRIM_OVER_FRAC);
+    if (st.decelOver.update(over, now, DECEL_TRIM_OVER_MS))
+      st.leadScale = fmaxf(DECEL_TRIM_MIN, st.leadScale - DECEL_TRIM_DOWN_PER_S * dt);
+    else if (st.aEst < decelG * G_MPS2)
+      st.leadScale = fminf(1.0f, st.leadScale + DECEL_TRIM_UP_PER_S * dt);
+  } else {
+    st.decelOver.update(false, now, DECEL_TRIM_OVER_MS);
+  }
+  out.leadScale = st.leadScale;
   if (braking) {
-    leadUnits = fabsf(st.aRef) / G_MPS2 * BRAKE_LEAD_PER_G * VBAT_DEFAULT_V / vRamp;
+    leadUnits = fabsf(st.aRef) / G_MPS2 * BRAKE_LEAD_PER_G * st.leadScale * VBAT_DEFAULT_V / vRamp;
     float leadCeil = BRAKE_CAP_CEILING_G * BRAKE_LEAD_PER_G * VBAT_DEFAULT_V / vRamp;
     float lo = fmaxf(0.0f, vMs * upm - leadCeil);  // wheel running ahead: braking current capped at the ceiling
     magCmd = fminf(fmaxf(magCmd - leadUnits, lo), magCmd);  // never above the profile (no drive while braking)
@@ -279,7 +312,7 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
 
   // ---- Steering: curvature cap (grip ellipse + 30 deg lock), slewed ----
   float kappaReq = kappaFromWheelDeg(in.steerDeg);
-  float kLim = kappaLimit(vMs, decelerating ? decelG : 0.0f);
+  float kLim = kappaLimit(vMs, decelerating ? decelG : 0.0f, capG);
   float kTgt = st.faultStop ? 0.0f : clampf(kappaReq, -kLim, kLim);  // fault: straighten while braking
   st.kappa = slewToward(st.kappa, kTgt, KAPPA_SLEW_PER_M_PER_S * dt);
   out.kappaReq = kappaReq;
@@ -288,12 +321,30 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   // ---- Yaw hold: normal = +-c; while braking it may only REDUCE braking on one side ----
   float yawTarget = ((st.vRef < 0.0f) ? -vMs : vMs) * st.kappa;
   out.yawTarget = yawTarget;
-  float corr = 0.0f;
-  if (in.gyroOk && vMs > YAW_MIN_SPEED_MS && !st.yawFaultLatched)
-    corr = YAW_KP * (yawTarget - in.yawRadS) * TRACK_M * 0.5f * upm;
+  const bool gyroUse = in.gyroOk && vMs > YAW_HOLD_MIN_MPS && !st.yawFaultLatched;
+  const float yawErr = yawTarget - in.yawRadS;
+  float corrMs = 0.0f, clampFrac = YAW_HOLD_CLAMP_FRAC;
+  if (st.yawClosedLoop) {
+    // PI on the yaw rate, output m/s per side on top of the curvature split.
+    clampFrac = YAW_CL_CLAMP_FRAC;
+    if (!gyroUse || st.faultStop) st.yawI = 0.0f;
+    if (gyroUse) {
+      float uMax = clampFrac * fabsf(base) / upm;
+      float p = YAW_CL_KP * yawErr;
+      bool sat = fabsf(p + st.yawI) >= uMax;
+      // Anti-windup: integrate only when not saturated toward the error, not braking, not in a fault stop.
+      if (!st.faultStop && !braking && !(sat && (p + st.yawI) * yawErr > 0.0f))
+        st.yawI = clampf(st.yawI + YAW_CL_KI * yawErr * dt, -YAW_CL_I_MAX_MPS, YAW_CL_I_MAX_MPS);
+      corrMs = p + st.yawI;
+    }
+  } else if (gyroUse) {
+    corrMs = YAW_HOLD_KP * yawErr * TRACK_M * 0.5f;
+  }
+  out.yawCorrMs = corrMs;
+  float corr = corrMs * upm;
   float h = st.kappa * TRACK_M * 0.5f;
   float lf = base * (1.0f - h), rf = base * (1.0f + h);
-  float cMax = YAW_CORR_MAX * fabsf(base);
+  float cMax = clampFrac * fabsf(base);
   float c = isfinite(corr) ? clampf(corr, -cMax, cMax) : 0.0f;
   if (base != 0.0f && c != 0.0f) {
     if (!braking) {

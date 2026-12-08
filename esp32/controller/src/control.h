@@ -65,6 +65,16 @@ struct CtrlState {
   int16_t prevCmdL = 0, prevCmdR = 0;
   float vbatPeak = 0;
   uint16_t boardFaultCount = 0;
+  // Runtime settings (firmware keeps the defaults; the host sim varies them)
+  float brakeCapG = BRAKE_CAP_G;          // set with controlSetBrakeCap(): never above BRAKE_CAP_CEILING_G
+  bool yawClosedLoop = YAW_CLOSED_LOOP;
+  // Decel trim
+  bool estInit = false;
+  float vFilt = 0, aEst = 0;              // filtered wheel speed (m/s), estimated decel (m/s^2, + = slowing)
+  float leadScale = 1.0f;
+  HoldTimer decelOver;
+  // Closed-loop yaw integrator (m/s per side)
+  float yawI = 0;
 };
 
 struct CtrlOut {
@@ -76,17 +86,19 @@ struct CtrlOut {
   bool packTooFull = false, restValid = false, sportLocked = false;
   bool yawFault = false, boardFault = false;
   float vMs = 0, kappaReq = 0, kappaLim = 0, yawTarget = 0;
+  float aEstG = 0, leadScale = 1.0f, yawCorrMs = 0;
   const char *status = "";
 };
 
 void controlInit(CtrlState &st, bool watchdogReset);
+void controlSetBrakeCap(CtrlState &st, float g);  // clamped to (0, BRAKE_CAP_CEILING_G]
 void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out);
 
 // ---- Pure helpers (unit-tested) ----
 bool brakeOverridesThrottle(float brk);                    // the ONE brake-vs-throttle rule
 float throttleTargetMps(bool armed, float thr, float brk, float capMph, float dirSign, float unitsPerMps);
-float latCapG(float brakeG);                               // friction ellipse: lateral g left at this braking
-float kappaLimit(float vMs, float brakeG);                 // min(ellipse lateral / max(v,1)^2, 30 deg lock)
+float latCapG(float brakeG, float brakeCapG = BRAKE_CAP_G);    // friction ellipse: lateral g left at this braking
+float kappaLimit(float vMs, float brakeG, float brakeCapG = BRAKE_CAP_G);  // min(ellipse lat / max(v,1)^2, 30 deg lock)
 float kappaFromWheelDeg(float wheelDeg);
 float slewToward(float x, float target, float maxStep);
 float unitsPerMps(float vRamp);
