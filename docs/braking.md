@@ -79,6 +79,19 @@ Not changed: timers fire one 50 ms tick after the limit (matches "for > X ms"); 
 
 Sim effect ([`sim-results-dec8.md`](../esp32/controller/host/sim-results-dec8.md)): regen-only stops unchanged (200 lb still 12.1 ft from 7 mph, 15.2 ft from 8 mph: the open issue stands); pad stops 0.1-0.8 ft shorter because regen now keeps working with the pads (e.g. mu 0.45, 200 lb, 10 mph, pads mu 0.5: 14.8 -> 13.9 ft).
 
+## Measured geometry (Fusion, Dec 8)
+Kart Assembly with a 150 lb rider body: **CG 15.84 in ahead of the rear axle centre, 13.2 in above it; axle 3.23 in above the ground -> CG height 16.43 in.** Wheelbase (caster pivot to rear axle) 47 in. So **rear static share 66.3 %** (was assumed 65 %) and **h/L 0.350** (was 12.4/48 = 0.258; the CG is 4 in higher than assumed). A uniform rider block probably puts the rider CG slightly high (a seated person is ~9-10 in above the seat), so h may really be ~15 in. Sim updated (`host/sim.cpp` GEO_*); full tables: [`sim-results-dec8-geometry.md`](../esp32/controller/host/sim-results-dec8-geometry.md).
+
+**Grip-rule cap with the measured geometry: cap = 0.85 x 0.663 mu / (1 + 0.350 mu)**, ceiling 0.30 g:
+
+| mu | 0.35 | 0.382 | 0.45 | 0.55 | 0.65 |
+|---|---|---|---|---|---|
+| cap | 0.176 g | **0.190 g** | 0.219 g | 0.260 g | 0.298 g |
+
+Effects: regen-only stops at the 0.18 g cap unchanged (grip isn't the limit there); a 0.19 g cap now needs **mu >= 0.382** (was 0.38); the turn-cap yaw balance eases (inner rear tire 98 % at mu 0.35, was 101 %) because the CG is closer to the axle; sideways tip-over starts near 0.89 g (track 29.3 in / (2 x 16.4 in)), far above the 0.14 g turn cap.
+
+**10 mph with 140-160 lb riders (kill switch, regen only, cap from the rule):** mu 0.45: 18.3 / 18.8 ft; mu 0.55: 16.2 / 16.8 ft; mu 0.65: 15.5 / 16.3 ft. So 10 mph within 15 ft is not reachable with rear-only braking; a separate 10 mph target (e.g. <= 20 ft, outdoors, mu >= 0.45) passes. Battery is already over the rear axle; moving the seat back is the remaining weight lever (~+1 ft).
+
 ## Dec 8: 200 lb stop-distance gap, options sweep and decision
 Open issue: at the 0.18 g cap the 200 lb rider stops in 12.1 ft from 7 mph (target <= 12) and 15.2 ft from 8 mph (target <= 15), regen only. Swept in the host sim on 6e6d29f (scratch copy, mu 0.45; "pedal / kill" = pedal stop short of end-of-travel / kill switch or end-of-travel switch, both fault stops with no trim):
 
@@ -93,7 +106,7 @@ Open issue: at the 0.18 g cap the 200 lb rider stops in 12.1 ft from 7 mph (targ
 
 **Decision (Claude, delegated by Kevin, Dec 8): keep `BRAKE_CAP_G` 0.18 g; no code change.** Only (d) meets everything, but it breaks the approved grip rule: cap = 0.85 x 0.65 mu / (1 + 0.258 mu) gives 0.177 g at mu 0.35 (where 0.18 came from); 0.19 g needs **mu >= 0.38** (0.37 -> 0.188, 0.38 -> 0.193, 0.40 -> 0.203 g). Raising it before the floor is measured trades 0.3 ft for slip margin on a slick floor, and a rear skid with front casters can become a spin. The 0.1-0.2 ft miss is inside sim error.
 
-**Rule from here:** after the grip test, set `BRAKE_CAP_G` (and `BRAKE_PEDAL_MAX_G`, `FAULT_DECEL_G` with it) = min(formula(measured mu), 0.30 ceiling). If mu >= 0.38 the cap comes out >= 0.19 g, which clears both targets for 200 lb in the sim. Feb 7 measured stops decide either way; if the heaviest rider misses with mu < 0.38, the options are fewer than 8 mph in sport, or revisit the targets, not a cap above the grip rule.
+**Rule from here:** after the grip test, set `BRAKE_CAP_G` (and `BRAKE_PEDAL_MAX_G`, `FAULT_DECEL_G` with it) = min(formula(measured mu), 0.30 ceiling), using the measured-geometry formula above. If mu >= 0.382 the cap comes out >= 0.19 g, which clears both targets for 200 lb in the sim. Feb 7 measured stops decide either way; if the heaviest rider misses with mu < 0.38, the options are fewer than 8 mph in sport, or revisit the targets, not a cap above the grip rule.
 
 ## Stop targets (approved Dec 7, Dec 7c): regen only
 **The scrub pads never count toward a stop target.** Targets are electronic (regen) braking alone, full pedal or kill switch:

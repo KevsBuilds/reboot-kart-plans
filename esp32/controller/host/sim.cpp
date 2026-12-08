@@ -3,8 +3,8 @@
 //
 // Model (planar, 3 DOF body + 2 wheel spins), x forward, y left, yaw + = counter-clockwise from above:
 //  - Rear-wheel drive and braking only. Front swivel casters carry load but give NO lateral or braking force.
-//  - Load transfer: rear 65 % static, h/L = 12.4/48; braking moves load off the rear (N_rear = m g 0.65 +
-//    m a_x h/L); lateral transfer at the rear = 0.65 m a_y h / track (rear share of the roll moment).
+//  - Load transfer: geometry from Fusion (GEO_* below: rear 66.3 %, h/L = 16.43/47); braking moves load off the rear (N_rear = m g GEO_REAR +
+//    m a_x h/L); lateral transfer at the rear = GEO_REAR m a_y h / track (rear share of the roll moment).
 //  - Tires: per rear wheel, force demand from slip ratio and slip angle, limited to the friction circle mu N.
 //    Grip used = |F| / (mu N); 100 % = sliding.
 //  - Steering yaw balance: the rear lateral force acts b behind the CG, so a steady turn needs
@@ -24,6 +24,12 @@
 
 static const double LB = 0.45359237, IN = 0.0254, FT = 0.3048;
 static const double G = 9.80665;
+// Kart geometry from Fusion, Dec 8 (Kart Assembly with a 150 lb rider body): CG 15.84 in ahead of the rear
+// axle centre, 13.2 in above it, axle 3.23 in above the ground -> CG height 16.43 in; wheelbase (caster
+// pivot to rear axle) 47 in = WHEELBASE_M. Was: 48 in, 12.4 in, rear 65 %.
+static const double GEO_L_IN = 47.0, GEO_H_IN = 16.43, GEO_B_IN = 15.84;
+static const double GEO_REAR = 1.0 - GEO_B_IN / GEO_L_IN;  // static rear share, 0.663
+static const double GEO_HL = GEO_H_IN / GEO_L_IN;          // 0.350
 
 struct Kart {
   double m, Iz, L, h, bcg, T, rw, Jw, Ke, R, V, mu;
@@ -60,9 +66,9 @@ static bool gTrace = false;
 static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool balanced = true, bool steadyOnly = false) {
   Kart k;
   k.m = (121.0 + riderLb) * LB;
-  k.L = 48 * IN;
-  k.h = 12.4 * IN;
-  k.bcg = 0.35 * k.L;  // rear 65 % static -> CG 35 % of L ahead of the rear axle
+  k.L = GEO_L_IN * IN;
+  k.h = GEO_H_IN * IN;
+  k.bcg = GEO_B_IN * IN;  // CG ahead of the rear axle
   k.T = TRACK_M;
   k.Iz = k.m * (k.L * k.L + k.T * k.T) / 12.0;
   k.Ke = 0.597;
@@ -116,7 +122,7 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
   {
     // Yaw balance: F_y (all at the rear, b behind the CG) needs F_xR - F_xL = 2 b F_y / track.
     double Fy = k.m * ay, dFx = 2 * k.bcg * Fy / k.T;
-    double Nr = k.m * G * 0.65, dN = 0.65 * k.m * ay * k.h / k.T;
+    double Nr = k.m * G * GEO_REAR, dN = GEO_REAR * k.m * ay * k.h / k.T;
     double N[2] = {Nr / 2 - dN, Nr / 2 + dN};
     double fx[2] = {-dFx / 2, dFx / 2};
     double fyEach[2] = {Fy * N[0] / Nr, Fy * N[1] / Nr};
@@ -193,8 +199,8 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
     dL += (dCmdL - dL) * dt / k.tauBoard;
     dR += (dCmdR - dR) * dt / k.tauBoard;
     // ---- loads ----
-    double Nr = k.m * G * 0.65 + k.m * axF * k.h / k.L;
-    double dN = 0.65 * k.m * ayF * k.h / k.T;
+    double Nr = k.m * G * GEO_REAR + k.m * axF * k.h / k.L;
+    double dN = GEO_REAR * k.m * ayF * k.h / k.T;
     double N[2] = {std::fmax(0.0, Nr / 2 - dN), std::fmax(0.0, Nr / 2 + dN)};  // left, right
     // ---- tires ----
     double w[2] = {wL, wR}, d[2] = {dL, dR}, ys[2] = {k.T / 2, -k.T / 2};
@@ -295,8 +301,18 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
 }
 
 // ./build/sim                       full table
+// ./build/sim point MU CAP RIDER MPH CASE          one stop (CAP 0 = firmware cap)
 // ./build/sim trace RIDER MPH CASE [MU CAP PADMU YAWCL STEADY]   time trace (CASE 0 brake, 1 kill, 2 fault mid-turn)
 int main(int argc, char **argv) {
+  if (argc > 1 && !std::strcmp(argv[1], "point")) {  // point MU CAP RIDER MPH CASE  (CAP 0 = firmware cap)
+    double mu = atof(argv[2]);
+    gOpt.brakeCapG = atof(argv[3]);
+    Result r = runCase(mu, atof(argv[4]), atof(argv[5]), (Case)atoi(argv[6]));
+    std::printf("mu %.2f cap %.3f rider %.0f from %.0f mph case %d: %.1f ft, peak %.3f g, grip %.0f %%, lock %s\n", mu,
+                gOpt.brakeCapG, atof(argv[4]), atof(argv[5]), atoi(argv[6]), r.dist, r.peakG, 100 * r.peakUtil,
+                r.lock ? "YES" : "no");
+    return 0;
+  }
   if (argc > 1 && !std::strcmp(argv[1], "trace")) {
     gTrace = true;
     double mu = argc > 5 ? atof(argv[5]) : 0.35;
@@ -345,8 +361,8 @@ int main(int argc, char **argv) {
   std::printf("\n%d flagged cases\n", flagged);
   // Yaw balance at the turn cap, steady state (independent of mass and speed: every force scales with m g).
   {
-    double L = 48 * IN, h = 12.4 * IN, b = 0.35 * L, T = TRACK_M, a = TURN_CAP_G;
-    double Nr = 0.65, dN = 0.65 * a * h / T;            // per unit m g
+    double h = GEO_H_IN * IN, b = GEO_B_IN * IN, T = TRACK_M, a = TURN_CAP_G;
+    double Nr = GEO_REAR, dN = GEO_REAR * a * h / T;            // per unit m g
     double NL = Nr / 2 - dN, NR = Nr / 2 + dN;           // inner (left turn) / outer
     double dFx = 2 * b * a / T;                          // F_xR - F_xL
     double fyL = a * NL / Nr, fyR = a * NR / Nr;
@@ -398,14 +414,14 @@ int main(int argc, char **argv) {
       }
 
   // ---- Grip-test scenario: brake cap from a measured mu, with and without the scrub pads ----
-  std::printf("\nGrip-test scenario: brake cap = 0.85 x 0.65 mu / (1 + 0.258 mu), clamped to the %.2f g ceiling; tire mu = "
+  std::printf("\nGrip-test scenario: brake cap = 0.85 x %.3f mu / (1 + %.3f mu) (Fusion CG), clamped to the %.2f g ceiling; tire mu = "
               "that mu; full pedal (pads engage at end of travel, 60 lb/side spring, never above tire grip). First stop "
               "after boot. Cells: stop ft, peak g. Targets are regen-only (pads never count): 7 mph <= 12 ft, 8 mph <= 15 ft "
               "(10 mph: what-if vs 15 ft); OK / MISS on the no-pads column only.\n\n"
               "| mu | cap g | rider lb | from mph | no pads | pads mu 0.15 | pads mu 0.5 |\n|---|---|---|---|---|---|---|\n",
-              BRAKE_CAP_CEILING_G);
-  for (double mu : {0.45, 0.55, 0.65}) {
-    double capRaw = 0.85 * 0.65 * mu / (1 + 0.258 * mu), cap = std::fmin(capRaw, (double)BRAKE_CAP_CEILING_G);
+              GEO_REAR, GEO_HL, BRAKE_CAP_CEILING_G);
+  for (double mu : {0.35, 0.45, 0.55, 0.65}) {
+    double capRaw = 0.85 * GEO_REAR * mu / (1 + GEO_HL * mu), cap = std::fmin(capRaw, (double)BRAKE_CAP_CEILING_G);
     for (double rider : riders)
       for (double v : {7.0, 8.0, 10.0}) {
         char cells[3][64];
