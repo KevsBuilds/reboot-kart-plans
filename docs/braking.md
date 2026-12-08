@@ -2,6 +2,8 @@
 
 Numbers below are design estimates from a host simulation, not measurements. Constants are in `esp32/controller/src/config.h`.
 
+**Status (Dec 7):** battery current sensor added (INA228 + 50 A shunt, see `pcb/ELEC-control-board/SPEC.md`); no braking constants change. **Regen current cap: none for now.** The INA228 measures peak regen current first; cap only if Bioenno's limit (call pending) is lower than the measured peak.
+
 ## Speed cap: 10 mph (Dec 2 evening)
 Sport is **10 mph, hard cap 10** (was 12). Loaded top speed is only ~11 mph anyway (12 only on a fresh charge, when sport is locked above 42 V). Host sim of the controller code (estimates):
 
@@ -46,6 +48,23 @@ Tuning: if the kart brakes softer than the pedal asks, raise `BRAKE_LEAD_PER_G`;
 | Date | Test | Pass |
 |---|---|---|
 | Dec 13 | Wheels-up e-stop ramp: check the command ramps (no jump to 0), `MPH_PER_VOLT`, board behavior | ramp smooth, no board fault |
-| Jan 10 | Stops from 4 and 7 mph (pedal, e-stop, lift-off) | straight, no skid |
+| Jan 10 | Stops from 4 and 7 mph (pedal, e-stop, lift-off); log battery current on every stop | straight, no skid |
 | Feb 7 | 20 runs at 8 mph, full pedal | <= 10 ft each; calibrate `BRAKE_LEAD_PER_G` |
 | Before sport | Stop from 10 mph with pads, heaviest rider | <= 15 ft, no skid |
+
+## Predicted vs measured (Dec 7)
+Keep the first prediction and any updated one side by side; fill in "Measured" at the test date.
+
+| Quantity | Prediction (source) | Measured at |
+|---|---|---|
+| Stop from 7 mph, full brake | sim re-run with Fusion mass/CG | Jan 10 |
+| Stop from 8 mph, full brake | sim (<= 10 ft target) | Feb 7 |
+| Stop from 10 mph, motors only / + pads, heaviest rider | 15.5 / 11.7 ft at 320 lb (sim) | before sport |
+| Peak decel, lightest rider | ~0.42 g, no lock (sim) | Jan 10 |
+| Peak regen current, full brake from 8 mph | ~20-30 A (estimate) | Feb 7 (INA228) |
+| Peak pack voltage during a hard stop | < 46 V (flag) | Feb 7 |
+| Mass, CG, rear weight share | Fusion KART-MASTER, ~65 % rear | Jan 10 scales |
+| No-load speed at 30 V / 41.4 V | ~9.2 / ~12.7 mph | Dec 13 / pack bench |
+| Energy use per mode | Wh/mi estimate before the runs | spring break (INA228) |
+| Braking energy recovered | % of kinetic energy per stop (estimate) | spring break |
+| Range on one pack | Wh/mi x usable Wh | spring break (extrapolated) |

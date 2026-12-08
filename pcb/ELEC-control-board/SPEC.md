@@ -47,34 +47,43 @@ Parts with no reasonable THT option: none. R, C (ceramic + electrolytic), 1N4007
 - **Layout safety & copper-pour rules:**
   - `GND` pours on `F.Cu` and `B.Cu`: `Remove islands = Always`, `Thermal relief gap = 0.25 mm`, `Spoke width = 0.35 mm`.
   - `min_resolved_spokes = 1` is acceptable for low-current THT logic/sensor `GND` pads (`J7`, `J8`, `J9`, `J12`, `J2`) because their plated barrels tie to both `F.Cu` and `B.Cu`; all high-current power `GND` pads (`J3`, `J4`, `C1`, `C2`, `J5`, `J6`) must retain ≥ 2 thermal spokes.
-  - Verified routed copper checks: `+BATT` / `Net-(D2-A)` at `1.20 mm` (`0.60 mm` clearance; ~2.7 A capacity vs 1 A pack-end fuse), all LV power rails (`+5V`, `ESP_5V`, `+3V3`, `LCD_VCC`, `HB_5V`) at `0.80 mm`, all signals at `0.30 mm`, `HB_5V` isolated to a single direct trace between `J5.4` and `J6.4`, and `J1`/`J2` at exact `25.40 mm` pitch.
+  - Verified routed copper checks: `+BATT` / `Net-(D2-A)` at `1.20 mm` (`0.60 mm` clearance; ~2.7 A capacity vs 1 A feed fuse), all LV power rails (`+5V`, `ESP_5V`, `+3V3`, `LCD_VCC`, `HB_5V`) at `0.80 mm`, all signals at `0.30 mm`, `HB_5V` isolated to a single direct trace between `J5.4` and `J6.4`, and `J1`/`J2` at exact `25.40 mm` pitch.
 
 ## Battery feed fuse (decided Nov 22)
-No fuse on the board (F1 removed). The only 1 A fuse is inline at the pack end, next to the main 30 A fuse:
+No fuse on the board (F1 removed). The only 1 A fuse is inline in the control-board feed, tapped **after the disconnect switch and current shunt** (changed Dec 7; it was at the pack end next to the main 30 A fuse), so the switch turns off the control board too. Power chain: + terminal -> 30 A fuse, 58 V DC (<= 6 in from the terminal) -> disconnect switch (>= 30 A DC at >= 44 V) -> current shunt -> Y harness -> boards. A fused 15 A (Littelfuse 0997015.WXN) charge pigtail sits on the pack side of the switch; charge with the switch OFF. J3 stays BATT_IN after the main fuse + switch; no board change.
 - Holder: **Littelfuse 01500520H** inline 5x20 holder (150520 series). Datasheet (rev GD 03/20/23, checked Nov 22): 600 VAC / VDC, 20 A, fuse type 5 x 20 mm, wire "14 AWG UL3321, XLPE Insulated, Red Color", eight-inch pre-stripped leads, -40 to 105 °C. The ordering table says "Wire Range AWG 16-22", which contradicts the 14 AWG line; measure the leads on arrival. The ~20 cm leads get spliced to the ~1.5 m feed wire (crimp butt splice + heat shrink).
 - Fuse: **Eaton Bussmann S505H-1-R** (DigiKey/Mouser BK1-S505H-1-R): 5x20 mm ceramic, time-delay, 1 A, 600 V AC / **400 V DC, 1500 A interrupting at 400 V DC** (capacitor-bank test). Source: Eaton Technical Data 4406, effective June 2023, Product specifications table, row S505H(-V)-1-R (https://www.eaton.com/content/dam/eaton/products/electronic-components/resources/data-sheet/eaton-s505h-vac-time-delay-fuses-data-sheet.pdf); checked Nov 22 against a screenshot of the PDF. Order the cartridge S505H-1-R; -V is the axial-lead version.
-- Why one fuse, at the pack end: two 1 A fuses in series on the same branch are redundant, and only the pack-end fuse protects the ~1.5 m feed wire to J3.
+- Why one 1 A fuse: two 1 A fuses in series on the same branch are redundant, and this one protects the ~1.5 m feed wire to J3. Place it as close to the switch/shunt tap as practical.
 - Rule for any replacement: the fuse's datasheet must give a DC rating >= 60 V (an AC-only rating such as 250 V AC does not count for a battery), and the holder needs its own DC rating too. Time-delay, so C1 charging at plug-in doesn't blow it.
 
 ## Battery (decided)
-Bioenno BLF-3650AS, sponsored by Bioenno Power. Replaces the 10S Li-ion (42 V). Sources: Bioenno product page + user manual rev 01/02/2024.
+Bioenno BLF-3650AS, sponsored by Bioenno Power. Replaces the 10S Li-ion (42 V). Sources: Bioenno product page + user manual rev 01/02/2024, pack label (Dec 7).
+
+**Two packs arrived Dec 7:** Pack A on the kart, Pack B spare, stored at ~39-40 V. Never wire the two together.
 
 | | |
 |---|---|
 | Chemistry | LiFePO4, 12S |
 | Voltage | 36 V nominal (~38.4 V plateau), **43.8 V full** |
-| Capacity | **50 Ah** per the product page and the 19 kg weight; the manual's table says 20 Ah. Confirm on the label. ~1,800 Wh (36 V x 50 Ah, calculated) |
+| Capacity | **50 Ah, 1800 Wh, 50 A continuous** (label, Dec 7). The "20 Ah" in the manual's table is a typo |
 | Size / weight | 496 x 172 x 242 mm (19.6 x 6.8 x 9.6 in), 19 kg / 41.9 lb, ABS case |
-| Terminals | Screw terminals; bolt size TBD (measure on arrival) |
+| Terminals | Screw terminals; stud size still to measure on arrival (Bioenno said 6 mm) |
 | BMS | 50 A continuous, 100 A for 5 s. Overcurrent trips after ~2 s; reset = remove the load + connect the charger. Cell/pack voltage thresholds not published |
-| Charger | 43.8 V LiFePO4 only: Bioenno BPC-3608A/C (8 A). The Gyroor 42 V charger won't work |
+| Charger | Bioenno BPC-3608C (label model ES360A), donated: fixed 43.8 V, 8 A, 100-120 VAC; brown = +, blue = -. No lower setpoint, so stop charging by hand at ~41.4 V read while charging. The Gyroor 42 V charger won't work |
 | Temperature | No charging below 0 °C. Operating -10 to 60 °C |
 
 - 43.8 V = 88% of the hoverboard boards' 50 V caps.
 - LiFePO4 voltage is flat until nearly empty, so pack voltage is only a coarse fuel gauge. Low-battery limits (ESP32) stay estimates: warn 37.2 V, limp 36.0 V, stop 34.8 V. Firmware board levels match (see Known firmware limits).
 - Battery sense unchanged (R1 100k / R2 5.6k): 43.8 V still reads 2.32 V. No schematic change.
-- **Arrival test:** label shows 43.8 V charge voltage (confirms 12S) and the capacity (50 Ah vs 20 Ah); measure the terminal bolt size. Battery bench items stay on hold until it passes (see Bench results).
+- **Arrival test:** label checked Dec 7 (50 Ah / 1800 Wh / 50 A; capacity question closed). Still to do: measure the terminal stud size. Battery bench items stay on hold until the arrival test passes (see Bench results).
 - Regen / charge-current limit from motor braking: not published (see open question 4 for the mitigation).
+
+## Battery current sensor (Dec 7)
+- Off-board **INA228** module (85 V common mode, charge/energy counters) + **50 A / 75 mV external shunt** (1.5 mohm), high side, after the disconnect switch (see power chain above).
+- I2C on GPIO21/22, address **0x40** (AS5600 0x36, MPU6050 0x68: no conflict). No GPIO used, no board change.
+- Some INA228 boards carry an onboard shunt that must be bypassed; check the module before wiring the external shunt.
+- Firmware later: log current, peak regen current, Wh and Ah; charge left % from the counter. Voltage limits 37.2 / 36.0 / 34.8 V stay the hard backstop. No new current limits until the Jan 10 data.
+- Telemetry (firmware only, no board change): the kart broadcasts ESP-NOW at <= 5 Hz, <= 250 bytes, lowest priority, on the kill-switch channel. Any kill-switch gap > 200 ms with telemetry on -> telemetry off. The 200 ms kill-switch timeout never changes.
 
 ## ESP32
 - Freenove ESP32-WROVER on 2 x `Connector:Conn_01x20_Socket` (J1 left, J2 right; pin 1 = antenna end). Header row spacing (J1 to J2, pin center to center): measured 25.3 mm (calipers Nov 21: outer edges 26.0, inner edges 24.6) = 25.4 mm (1.000 in, 10 x 2.54) for the footprint.
@@ -106,7 +115,7 @@ KiCad diodes: pin 1 = K (band), pin 2 = A. C_Polarized: pin 1 = +.
 
 ## Nets
 Power
-- J3 sheet note: "Battery feed fuse: Littelfuse 01500520H inline holder + Bussmann S505H-1-R (1 A), at the pack end next to the main 30 A fuse."
+- J3 sheet note: "Battery feed fuse: Littelfuse 01500520H inline holder + Bussmann S505H-1-R (1 A), tapped after the disconnect switch and shunt (main 30 A fuse is at the + terminal)."
 - J3.1 -> D2 (A->K) -> +BATT (direct trace, no on-board fuse). J3.2 -> GND.
 - C1 + to +BATT, - to GND.
 - J4.1 VIN+ = +BATT; J4.2 VIN- = GND; J4.3 VOUT+ = +5V; J4.4 VOUT- = GND.
@@ -199,7 +208,7 @@ TF-Luna (auto braking, decided Nov 16; nose mount, ~1 m+ cable; UART, sensor str
 LED strip (addressable WS2812B-V5 / WS2815, external fused 5 V / 12 V buck — never power strips from this board's +5V)
 - J13: 1 = GND, 2 = LED_DATA. LED_DATA -> R19 (470) -> LED_IO -> GPIO2.
 
-Not on this board: wireless kill switch (remote + separate XIAO cut-off board at the contactor, v2), power switch, main 30 A fuse and the 1 A battery-feed fuse (all before J3).
+Not on this board: wireless kill switch (remote + separate XIAO cut-off board at the contactor, v2), power switch, main 30 A fuse, disconnect switch, current shunt/INA228 and the 1 A battery-feed fuse (all before J3).
 
 ### Sheet 2 open questions
 - A. ~~Pedal part, AS5600 cable, screen module~~ **Decided Nov 22:** screen = LCDwiki MSP3525 (J10 1x14, touch pins NC); pedals = two identical generic 3-wire hall foot throttles (J7/J8 order +5V, GND, SIG, divider 10k/12k unchanged); board in the electronics box at the base of the steering column. Cables: screen < 40 cm, AS5600 ~30 cm, pedals 30-50 cm, TF-Luna 50-70 cm, hoverboard bus ~1.3-1.6 m (< 2 m limit). Still to verify on arrival: MISO release when CS is high (SD sharing), backlight polarity. (Superseded Nov 28: throttle = KY-035 49E on J7; brake = 150 kg load cell + HX711 on 4-pin J8 +3V3/GND/GPIO33/GPIO15, R7/R8/C5 removed; addressable LED strip data added on 2-pin J13 + R19 470 -> GPIO2. Superseded again Nov 30: throttle = Hall thumb throttle on J7; J8 = dual build, R7/R8/C5 back with JP4, see "Brake input".)
@@ -210,11 +219,11 @@ Not on this board: wireless kill switch (remote + separate XIAO cut-off board at
 1. Passed Nov 21: bus with only GND + HB_5V between boards, 0 bad frames on both ids over ~3,900 frames (24 V bench supply). Master 78M05 output 4.9 V, link pin 4 5.0 V, 0.01 V between them under power (direct trace).
 2. ~~Freenove board: does it have a diode between USB VBUS and the 5V pin?~~ **Answered Nov 21: no diode.** USB-C VBUS to the 5V header pin reads 0 both ways in diode mode (direct connection). JP1 stays; pull it before plugging in USB, or USB 5 V and the buck's +5V are tied together.
 3. HB_5V sags from 4.7 V to 4.1 V with the Gyroor slave's logic on it (about 20 mA extra; bench Nov 21). The slave's 3V3 still holds at 3.3 V. Find what's in series between the master's 5 V regulator and link pin 4 before the PCB order (Feb 15). On hold: re-check on the battery once the pack is decided and passes its arrival test (see Bench results).
-4. **Regen charge-current limit: not published, and there is no Bioenno contact, so it stays unknown.** Mitigation (firmware, Dec 2): every slow-down is a deceleration ramp, softened above 42 V (down to 50 % at 44.5 V) with sport locked out (cap 7). The ESP32 logs the peak master bus-reply voltage (`pk=`) and flags `OV!` above 46 V (50 V caps on the hoverboard boards). See docs/braking.md.
+4. **Regen charge-current limit: not published.** Bioenno (888) 336-7864, call pending (Nabeel, Dec 7). The INA228 sensor will measure regen current directly; no regen cap until measured, and a cap only if Bioenno's limit is lower than the measured peak. Mitigation (firmware, Dec 2): every slow-down is a deceleration ramp, softened above 42 V (down to 50 % at 44.5 V) with sport locked out (cap 7). The ESP32 logs the peak master bus-reply voltage (`pk=`) and flags `OV!` above 46 V (50 V caps on the hoverboard boards). See docs/braking.md.
 
 ## Known firmware limits
 Gen2.x fork `rekart-firmware`, branch `gyroor-ol20180703` (master 2.2.20.1, slave Gyroor 2.1.20.1; was HY-A02 2.1.28.1 until firmware e31355c). Design around these:
-- **No DC current sensing or limit on either board.** Neither layout defines `CURRENT_DC`, so `DC_CUR_LIMIT` (15 A) never triggers and the bus reply's current is a fixed fake 0.42 A. The ESP32 must ignore it. An inline fuse on the battery lead is required.
+- **No DC current sensing or limit on either board.** Neither layout defines `CURRENT_DC`, so `DC_CUR_LIMIT` (15 A) never triggers and the bus reply's current is a fixed fake 0.42 A. The ESP32 must ignore it. An inline fuse on the battery lead is required (the INA228 battery sensor, Dec 7, measures current but does not limit it).
 - **No overvoltage protection.** Nothing in the firmware reacts to high bus voltage. Check the bulk capacitor voltage rating on both boards (12S LiFePO4 full = 43.8 V), and limit regen braking on a full pack.
 - **Slave `ADC_BATTERY_VOLT` is uncalibrated** (library default; the master has its own value). Calibrate both boards against a meter at the item 8 bench test.
 - **Battery reading starts at a 3.6 V/cell guess** (43.2 V for 12S) and filters slowly toward the real value. The ESP32 ignores low-battery levels for the first 10 s after boot.
@@ -235,6 +244,8 @@ Gen2.x fork `rekart-firmware`, branch `gyroor-ol20180703` (master 2.2.20.1, slav
 - **PCBWay manufacturing check (2-layer, `1.6 mm` FR4, `1 oz` Cu, `<= 100 × 100 mm` tier):**
   - Min track `0.30 mm` (PCBWay min `0.15 mm`), min via `0.40 mm` drill / `0.20 mm` ring (min `0.30 / 0.13 mm`), min THT `0.80 mm` drill / `0.35 mm` ring.
   - Saved PCB status (Nov 30, 2026): `J8` dual build (`JP4`/`R7`/`R8`/`C5`) is routed and `pcb/check.sh` passed with `0` violations, `0` unconnected items, and `0` schematic parity issues. Before PCBWay order: do a final `Alt+3` 3D check, add any optional silkscreen labels, and inspect Gerbers + Excellon drills in KiCad Gerber Viewer and PCBWay's online viewer.
+- **I2C expansion (Dec 7):** the MPU6050 already has its own header (J14, 4-pin JST-XH, same I2C net as J9). To add the INA228, daisy-chain it from J14 (or J9) with a 4-pin JST-XH pigtail (1 +3V3, 2 GND, 3 SDA GPIO21, 4 SCL GPIO22). Check the total pull-up stays >= ~2k (R9/R10 4.7k + each breakout's own pull-ups; pull JP2 if lower).
+- **Bench: INA228 reads on the I2C bus with AS5600 + MPU6050 connected** (0x40, 0x36, 0x68 all answer).
 - **Parts-to-footprint match check:**
   - `J3`/`J4`: 5.08 mm pitch screw terminals (`1.3 mm` drill); `C1`: `10 mm` dia / `5.0 mm` pitch; `C2`: `8 mm` dia / `3.5 mm` pitch; `C3–C9`: `5.0 mm` pitch; `R1–R19`: 1/4 W axial (`10.16 mm` pitch); `J1`/`J2`: tack-solder corner pins with the ESP32 plugged into both sockets so rows stay parallel; verify 6-pin JST-XH kit pitch (`12.5 mm` vs `12.7 mm` pin 1–6).
 - **Bench bring-up sequence (on board arrival):**
