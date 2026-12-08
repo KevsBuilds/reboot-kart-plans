@@ -1,6 +1,6 @@
 # ELEC-dump-circuit — regen dump (brake chopper) spec
 
-**SAFETY-CRITICAL. Design only (Dec 7, 2026): not built, not bench-tested, not reviewed by Kevin yet.**
+**SAFETY-CRITICAL. Design only (Dec 7, 2026): not built, not bench-tested. Kevin approved the current-sense timer and kept the charger rule (Dec 7, §10). v1 = point-to-point by Jan 9 (§10a).**
 KiCad 10 schematic `ELEC-dump-circuit.kicad_sch` (ERC 0 errors / 0 warnings), `BOM.csv`, no PCB layout.
 All through-hole except the off-board load resistors and heatsink hardware.
 
@@ -47,7 +47,7 @@ energy in a resistor whenever the bus is too high.
 | Pack | 12S LiFePO4, 40.8 V resting max (arming limit), **43.8 V absolute max** (3.65 V/cell) | given |
 | Path | pack → 30 A fuse → disconnect → INA228 shunt → **board-side bus** → 2 motor boards | given |
 | Motor board bulk caps | re-capped to **63 V** (capacitance: `C_BUS_BOARDS_UF = TBD`, assumed ~2 mF total below) | placeholder |
-| Motor board MOSFET Vds rating | **`V_FET_BOARD = TBD`** (read the part marking; typical 60–80 V) | placeholder |
+| Motor board MOSFET Vds rating | **`V_FET_BOARD = TBD Dec 13`** (read the part marking; must exceed ~49 V, §4) | placeholder |
 | Peak regen current, 0.18 g from 8 mph | ~18 A estimate (0.92 kW mechanical × 0.85 / 43.5 V); INA228 measures it Feb 7 | estimate |
 | Kart + heaviest rider | 145 kg (320 lb) | from braking sim |
 
@@ -268,20 +268,36 @@ Single faults that remove protection without any indication (comparator/driver s
 reference open, timer cap shorted) are all caught by the pre-ride TEST (§11). Reference *drift* is not:
 check TP4 = 5.000 V ±5 mV at each service.
 
-## 10. Open items (need Kevin's decision or a datasheet check)
-1. **43.8 V absolute max > 43.5 V ON.** A pack straight off the charger (> 43.5 V) makes the dump fire as
-   soon as the disconnect closes. It pulls the bus to 42.5 V (draining the surface charge, chopping
-   against the pack resistance), and if that takes > 3 s at high duty it latches. Options: rest the pack after
-   charging (the arming limit is already 40.8 V resting), or charge to 3.55 V/cell. **Decide.**
-2. **Regen into a connected, nearly full pack:** bus = pack + I·R_pack can cross 43.5 V during braking; the
-   dump then shares the regen (intended). The Feb 7 INA228 log of `pk=` shows how often.
-3. **Timer input changed from the brief:** current flow (SW_D low), not comparator output (§6). Needs OK.
-4. **HSC100 overload rating** for 631 W × 3 s (§4); fallback 4 × 6 ohm.
-5. **`V_FET_BOARD`** and the motor boards' total bus capacitance: placeholders (§2).
-6. **LM4040 TO-92 pinout:** the KiCad symbol (LM4040LP, from LM285Z) is pin 2 = K, pin 3 = A. Check it
-   against the TI datasheet before placing the footprint; a swapped reference means no protection.
-7. DigiKey PNs marked "verify in cart" in BOM.csv follow DigiKey's pattern but were not seen on a listing;
-   prices are Dec 7 search snapshots (regional sites vary).
+## 10. Decisions and open items
+**Decided by Kevin, Dec 7:**
+- **Timer on load current (SW_D low), not the comparator output: approved** (§6).
+- **Charger rule unchanged.** The charger is stopped at ~41.0 V (read while charging; rests ~40.5 V) and
+  arming is blocked above 40.8 V. 43.8 V only happens if the charger is left on; then the dump fires when the
+  disconnect closes and latches after ~3 s (fails safe). Checklist item 1 (measure the pack before closing
+  the disconnect) covers it.
+- Regen into a connected, nearly full pack can still cross 43.5 V while braking; the dump then shares the
+  regen (intended). The Feb 7 INA228 `pk=` log shows how often.
+
+**Before ordering (by Dec 18):**
+1. **HSC100 short-time overload:** must cover 631 W for 3 s per resistor (§4). If not, use 4 × 6 ohm 100 W
+   (HSC1006R0J) in parallel.
+2. **LM4040 TO-92 pinout** vs the TI datasheet: the KiCad symbol (LM4040LP, from LM285Z) is pin 2 = K,
+   pin 3 = A. A reversed reference means no protection.
+3. Every "verify in cart" DigiKey PN in BOM.csv; prices are Dec 7 search snapshots.
+
+**Dec 13:** read the motor boards' MOSFET part numbers → `V_FET_BOARD`. With the pack disconnected and
+regen at the 0.30 g ceiling the bus can reach **~49 V** (§4), so those FETs must be rated above that.
+Board bus capacitance is still a placeholder (§2).
+
+## 10a. Build plan and budget
+- **v1 = point-to-point by Jan 9** (not a PCB): Q1, Q2, D1 and RL1/RL2 bolted to an aluminum heatsink plate
+  (offcut from Jeff; Q1/Q2 on insulator pads), 12 AWG + M4 ring lugs for the 29 A path, logic on perfboard.
+  Keep the §12 rules: short twisted 29 A loop, C2/C3 at Q1/Q2, star ground near J2, short SENSE wiring.
+- PCB optional, can ride along with the Feb 15 PCBWay order.
+- **Built and bench-tested (§11) before anything goes faster than walking pace.**
+- Cost ≈ **$112** (Dec 7 snapshots). Heatsink plate + cage from offcuts and no optos (U6/U7/J5; fit R28/R30
+  links) → **~$80**. Ask the teacher about class budget for safety hardware. C4 over $400: cut outlet and
+  telemetry first, then TF-Luna; the dump circuit stays.
 
 ## 11. Bench test (Eventek 30 V max)
 **Gear:** Eventek, 2-channel scope (10× probes, ground springs), DMM, a **bench load** of 10–15 ohm ≥ 50 W
