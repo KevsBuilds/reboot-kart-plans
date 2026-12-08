@@ -117,9 +117,8 @@ switching loss is 0.32 mJ per cycle: 0.9 W at 3 kHz, 6.3 W at 20 kHz, fine on th
 | 1.6 kW (0.30 g ceiling from 10 mph) | 49 V: under 63 V caps, check vs `V_FET_BOARD` |
 | 3 kW (a fault that steps the command to 0, ~77 A/motor) | 67 V: **over the 63 V caps**; firmware ramps must keep preventing this |
 
-**OPEN — resistor overload rating:** 631 W per resistor for up to 3 s is 6.3 × rated power. Check the
-TE HSC100 datasheet short-time-overload / pulse curve before ordering. If it only allows 5 × for 5 s,
-use 4 × 6 ohm 100 W (HSC1006R0J) in parallel (same 1.5 ohm, 315 W = 3.2 × each).
+**Resistor overload (checked Dec 7, §10):** OK for 631 W × 3 s (TE overload curve allows ~9 × at 3 s),
+but the symmetric 3 s timer lets 70–75 % duty run past the curve. See §10 for the proposed timer fix.
 The 100 W rating assumes the resistors are bolted to a heatsink plate (thermal compound); the plate and
 cage are in the BOM. Surface temperature can exceed 150 °C after repeated dumps: cage it, keep wiring
 off it.
@@ -168,7 +167,7 @@ C12 therefore follows the **average dump duty**:
 | ≤ 67 % | never |
 
 A full regen stop from 10 mph with the pack off (duty falling ~80 % → 0 over ~2.5 s) peaks C12 at
-**0.23 Vcc** vs 0.67 trip: normal stops never latch. A long downhill on the dump alone (> 67 % duty for
+**0.23 Vcc** vs 0.67 trip: normal stops never latch. (Dec 7 check: partial duty ≤ 75 % can exceed the resistor overload curve before tripping; fix proposed in §10.) A long downhill on the dump alone (> 67 % duty for
 many seconds) *will* latch; that is accepted (RL is not rated for continuous 1.3 kW).
 
 ### Latch
@@ -279,10 +278,48 @@ check TP4 = 5.000 V ±5 mV at each service.
   regen (intended). The Feb 7 INA228 `pk=` log shows how often.
 
 **Before ordering (by Dec 18):**
-1. **HSC100 short-time overload:** must cover 631 W for 3 s per resistor (§4). If not, use 4 × 6 ohm 100 W
-   (HSC1006R0J) in parallel.
-2. **LM4040 TO-92 pinout** vs the TI datasheet: the KiCad symbol (LM4040LP, from LM285Z) is pin 2 = K,
-   pin 3 = A. A reversed reference means no protection.
+1. **HSC100 short-time overload: checked Dec 7, OK for the 3 s case; timer gap found.**
+   Source: TE/Tyco "Aluminium Housed Power Resistors Type HS Series", Literature No. 1773035 (issued 11-05),
+   [https://www.farnell.com/datasheets/463742.pdf](https://www.farnell.com/datasheets/463742.pdf).
+   - Rating: HSC100 = "100" W "Dissipation @ 25°C with Heatsink", "50" W "Without Heatsink";
+     "Standard Heatsink - Area (mm2): 99500", "Thickness (mm): 3" (aluminium, ~315 × 315 mm **per resistor**).
+     "The use of proprietary heat sink compound ... is recommended"; "up rating is not recommended".
+   - No single "short-time overload" figure. The "Power Overload" graph "indicates the amount that the rated
+     power (at 20°C) of the standard HS Series resistor may be increased for overloads of 100mS to 60S".
+     Read from the graph: ~25 × at 1 s, ~13 × at 2 s, **~9 × at 3 s**, ~6.5 × at 4 s, ~5 × at 5 s, ~3 × at 10 s,
+     ~1.6 × at 60 s.
+   - Our worst case: 631 W per resistor (6.3 ×) for ≤ 3 s = **margin 1.4 ×. OK; 2 × HSC1003R0J stays.**
+     A normal stop (~1.45 kJ total, ≤ 0.73 kJ per resistor over ~2.5 s at falling duty) is well inside.
+   - The "Pulse Energy HSC100" graph reads only ~330–350 J at 3 ohm, but the sheet gives no pulse length.
+     Against the overload curve (≥ 2.5 kJ in 1 s) it can only mean a very short (sub-100 ms) pulse; our events
+     last seconds, so the overload curve governs. Treat that as an assumption to confirm with TE if possible.
+   - **Gap found (safety, needs Kevin's OK, not changed in the schematic):** the current timer (symmetric RC,
+     τ = 2.71 s, §6) trips only on > 67 % average duty. Partial duty runs past the curve:
+     75 % duty trips at 6.0 s (4.7 × vs 4.6 × allowed), 70 % at 8.3 s (4.4 × vs 3.7 ×), 67 % at 14 s
+     (4.2 × vs 2.4 ×), and **≤ 66 % never trips: ~830 W into 200 W of resistors indefinitely** (e.g. steady
+     chopping against an overfull pack). The 100 % case (shorted Q1) is fine.
+   - **Proposed fix:** make the timer model resistor heating: charge fast, cool slowly. FLOW → diode → R_c into
+     C12 (τ_c = 2.71 s, so 100 % still trips at 3.0 s); C12 → diode → R_d back to FLOW (τ_d ≈ 31 s, R_d ≈ 11.4 × R_c).
+     Example: C12 4.7 µF film, R_c 576k, R_d 6.49M, 2 × 1N4148 (re-scale for the diode drop when drawn).
+     Result: every duty trips inside the curve (90 % 3.3 s, 70 % 4.4 s, 50 % 6.4 s, 30 % 12 s, 20 % 23 s,
+     16 % ≈ rated power 42 s; ≤ 12 % never). Full 10 mph stops every 12.5 s × 10 peak at 0.57 vs 0.67 trip (no
+     latch); every 7.5 s × 10 (≈ 160 W average, near the 200 W rating) trips.
+   - **Heatsink:** full 100 W rating needs 99,500 mm² × 3 mm Al **per resistor** (≈ 2,000 cm² for both, e.g.
+     450 × 450 × 3 mm, with thermal compound). A smaller offcut lowers the continuous rating, not the
+     seconds-long overload (that is the resistor's own mass); size Jeff's plate as close to this as possible.
+   - Fallback not needed. If it were: TE lists no 6 ohm HSC100 on DigiKey (HSC1006R0J not found); nearest
+     are HSC1005R6J (4 × → 1.4 ohm, 31 A) and HSC1006R8J (4 × → 1.7 ohm, 25.6 A; not stocked, 20-week lead).
+2. **LM4040 TO-92 pinout: checked Dec 7, matches. No schematic change.**
+   Source: TI SNOS633N (LM4040-N, Aug 2025), Table 4-1 Pin Functions, "Figure 4-2 LP Package 3-Pin TO-92
+   Bottom View", [https://www.ti.com/document-viewer/LM4040-N/datasheet/GUID-C2D94903-D4F5-4403-A177-28566CD96ADB](https://www.ti.com/document-viewer/LM4040-N/datasheet/GUID-C2D94903-D4F5-4403-A177-28566CD96ADB).
+   TI: Cathode = TO-92 pin **2**, Anode = TO-92 pin **3**, pin **1** = "Must float or connect to anode".
+   Ours: U2 symbol pin 2 (K) = VREF, pin 3 (A) = GND, pin 1 not on the symbol (floats); footprint
+   `TO-92_Inline` pads 1-2-3 = package pins 1-2-3. **Match.**
+   Notes: (a) TI's figure is a **bottom view**: wire it by pin number, not by eye. (b) TI recommends tying pin 1
+   to the anode in high-EMI / switching designs; on the perfboard v1, solder pin 1 to GND too (no schematic
+   change needed for v1; add it to the symbol before a PCB). (c) TI's LM4040 (A–D grade) datasheet SLOS456
+   uses the same TO-92 numbering; the orderable "LM4040AIZ-5.0/NOPB" listing is on TI's LM4040-N
+   product page (the SNOS633 pin section lists no orderable PNs).
 3. Every "verify in cart" DigiKey PN in BOM.csv; prices are Dec 7 search snapshots.
 
 **Dec 13:** read the motor boards' MOSFET part numbers → `V_FET_BOARD`. With the pack disconnected and
