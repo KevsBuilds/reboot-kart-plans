@@ -6,7 +6,30 @@ Hoverboard-based electric go-kart: Reboot Engineering's PLTW senior capstone, **
 Motor boards run our fork of **Hoverboard-Firmware-Hack-Gen2.x** (UART bus mode), not ZS-X11H
 controllers. Project overview, safety rules and licenses: [README.md](README.md).
 
-## Latest changes (Dec 2 evening): read first
+## Latest changes (Dec 7, grip-limited braking/steering): read first
+Approved by Kevin Dec 7. **All limits in `esp32/controller/src/limits.h`** (units in names, static_assert ceilings); logic in `control.cpp` (pure C++, shared with host tests + sim). Details, sim and the full old -> new table: [docs/braking.md](docs/braking.md#approved-limits-dec-7). Supersedes the Dec 2 braking/steering numbers below.
+
+| Limit | Old -> new (approved Dec 7) |
+|---|---|
+| Pedal brake | 0.08-0.30 -> **0.08-0.18 g** proportional |
+| Fault / kill switch decel | 0.30 -> **0.18 g**, always ramped |
+| Lift-off / low-battery stop / reboot-while-rolling stop | 0.10 / 0.10 / (new) **0.10 g** |
+| Ceilings (static_assert) | none -> brake **0.30 g**, turn **0.18 g** |
+| Acceleration | ~0.17 g ramp -> **0.15 g** (4 / 7 mph), **0.20 g** (sport); jerk **0.5 g/s** both ways |
+| Turn cap | 0.40 / 0.35 g -> **0.14 g**, kappa_max = 0.14 g / max(v, 1 m/s)^2, 30 deg lock kept |
+| Curvature slew | tau 0.25 s / 0.3 s -> **0.9 1/m/s** (lock-to-lock 1.07 s, proposed) |
+| Brake + turn | friction circle 0.35 g -> **ellipse** (brake/0.18)^2 + (lat/0.14)^2 <= 1, braking wins |
+| Softening above 42 V | 50 % at 44.5 V -> **removed**; sport still locked > 42 V |
+| Arming | -> blocked if resting voltage (1 s avg, stopped) > **40.8 V** ("PACK TOO FULL") |
+| Low battery 37.2 / 36.0 / 34.8 V | instant -> **debounced 1.5 s** |
+| Peak-voltage flag | 46 -> **43.5 V** |
+| New faults | gyro yaw mismatch (0.35 rad/s + 50 %, 0.25 s, proposed), AS5600 STATUS/AGC (60 ms), motor-board fault (Disable both boards, manual reset), reboot while rolling (0.10 g stop) |
+| Manual reset | after watchdog/panic reboot or motor-board fault: hold mode 3 s while stopped |
+| Sensors | MPU6050 DLPF 4 -> **3** (~44 Hz); I2C bus recovery + error count; HX711 interval logged (warn > 20 ms) |
+
+Sim (estimates): no wheel lock in any case; stops from 8 mph 14.3-16.0 ft and from 10 mph 20.9-23.5 ft (**miss 10 / 15 ft**: 0.18 g alone can't, pads not modeled); light rider peaks ~0.21 g (lead sized for 320 lb); a 0.14 g steady turn uses 101 % of the inner rear tire at mu 0.35; open-loop steering holds only 13-38 % of commanded lateral g (yaw-hold tuning needed).
+
+## Latest changes (Dec 2 evening)
 Kevin approved in the project chat Dec 2 evening. Sim numbers are estimates.
 - **Sport 10 mph, hard cap 10** (was 12; modes 4 / 7 / 10). Loaded top speed is only ~11 mph. Sim, 320 lb: from 10 mph ~15 ft regen only, ~12 ft with pads (360 lb: ~15 / ~11 ft); from 12 mph the heaviest rider missed 15 ft. 12 = possible later unlock only.
 - **Sport rules:** outdoors only, after the scrub pads pass, the Feb 7 tests pass, the caster ladder shows no wobble up to 10 mph, and stops from 10 mph are <= 15 ft with the heaviest rider. **Gym and Showcase: 7 mph max.**
@@ -104,6 +127,7 @@ Layout per chip is chosen in `Inc/config.h`. Copy the `.bin` files to Kevin's PC
 ```bash
 cd ~/dev/rekart-plans/esp32/controller
 pio run -e loadcell -e hall   # build only: never add -t upload
+make -C host                  # host unit tests + kart sim (g++, no hardware)
 ```
 | Env | Brake build | J8 hardware |
 |---|---|---|

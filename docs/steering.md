@@ -1,5 +1,7 @@
 # Steering (Dec 2, 2026)
 
+> **Dec 7 (approved): the limits below are superseded.** Turn cap 0.14 g (was 0.40 g lateral / 0.35 g friction circle), kappa_max = 0.14 g / max(v, 1.0 m/s)^2 with the 30 deg lock kept, curvature slew 0.9 1/m/s (lock-to-lock >= 1.07 s), braking + turning as a friction ellipse (braking wins), fault stops slew the curvature to straight, yaw hold may only reduce braking while braking, AS5600 STATUS/AGC checks, gyro yaw-mismatch fault, MPU6050 DLPF 3 (~44 Hz). All values in `esp32/controller/src/limits.h`; table and sim in [braking.md](braking.md#approved-limits-dec-7). The steering logic is now in `control.cpp` (`mixWheels()` is gone). Sim finding: on the voltage-mode boards the open-loop mix holds only 13-38 % of the commanded lateral g in a steady turn; see braking.md.
+
 Decided Dec 2 in the project chat. Geometry and grip numbers are estimates until the Dec 13 bench and the Feb 7 runs. Constants are in `esp32/controller/src/config.h`; the code is `esp32/controller/src/steering.cpp` (sensors) and `mixWheels()` in `main.cpp`.
 
 ## Decision

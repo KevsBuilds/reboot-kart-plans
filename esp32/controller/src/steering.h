@@ -9,7 +9,8 @@ void sensorsInit();
 // disarmed: after the first bias, recalibration only happens while disarmed.
 void sensorsPoll(uint32_t now, bool wheelsStopped, bool disarmed);
 
-bool steerFault(uint32_t now);  // no magnet, or no good AS5600 read for > STEER_TIMEOUT_MS (or never)
+bool steerFault(uint32_t now);  // STATUS MD=0/ML/MH, AGC at a limit > 60 ms, or no good read > STEER_TIMEOUT_MS (or never)
+uint32_t i2cErrorCount();       // I2C errors since boot (each one ran a bus recovery)
 float steerWheelDeg();          // last good wheel angle, clamped to +-WHEEL_LOCK_DEG
 bool gyroOk();                  // MPU6050 answering and bias calibrated
 float gyroZRadS();              // yaw rate, bias removed, + = counter-clockwise seen from above

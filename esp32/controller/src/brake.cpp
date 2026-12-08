@@ -11,6 +11,11 @@ static bool tared = false;
 static float lastBrake = 1.0f;  // treat as full brake until the first good sample
 static uint32_t lastReadyMs = 0;
 static portMUX_TYPE hxMux = portMUX_INITIALIZER_UNLOCKED;
+// Sample interval check: the HX711 has the 80 Hz RATE mod (12.5 ms). Logged once after 16 samples;
+// a warning if slower than HX711_EXPECT_MS (mod missing -> 10 Hz, 100 ms, right at the timeout).
+static uint32_t prevSampleMs = 0, intervalSumMs = 0;
+static uint8_t intervalN = 0;
+static bool intervalLogged = false;
 
 static int32_t readHx711Raw() {
   uint32_t raw = 0;
@@ -45,6 +50,18 @@ float brakeReadNormalized(bool *fault) {
   if (digitalRead(PIN_BRK_IN) == LOW) {  // data ready
     int32_t raw = readHx711Raw();
     lastReadyMs = now;
+    if (!intervalLogged) {
+      if (prevSampleMs) {
+        intervalSumMs += now - prevSampleMs;
+        if (++intervalN >= 16) {
+          float avg = (float)intervalSumMs / intervalN;
+          Serial.printf("brake: HX711 sample interval %.1f ms%s\n", avg,
+                        avg > HX711_EXPECT_MS ? "  WARNING: slower than 20 ms (80 Hz RATE mod missing?)" : "");
+          intervalLogged = true;
+        }
+      }
+      prevSampleMs = now;
+    }
     if (!tared) {  // first sample = zero (foot off the pedal at power-up)
       tareCounts = raw;
       tared = true;

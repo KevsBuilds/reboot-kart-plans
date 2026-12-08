@@ -1,0 +1,92 @@
+#pragma once
+// Pure control logic for the Reboot Kart controller (no Arduino). main.cpp feeds it sensor readings
+// once per 50 ms command cycle; the host tests and the kart sim (esp32/controller/host/) call the
+// same controlStep(). All limits come from limits.h.
+
+#include <stdint.h>
+#include "params.h"
+
+struct CtrlIn {
+  uint32_t nowMs = 0;
+  float thr = 0;  bool thrFault = false;   // throttle 0..1
+  float brk = 0;  bool brkFault = false;   // brake 0..1 (a brake fault reads 1.0)
+  bool estop = false;                      // kill switch / e-stop / end-of-travel switch (NC loop open)
+  bool linkL = false, linkR = false;       // reply from that board within LINK_TIMEOUT_MS
+  float kmhL = 0, kmhR = 0;                // bus-reply wheel speeds, sign as the board reports it
+  float vbat = 0; bool vbatValid = false;  // master's bus-reply voltage; valid = link up, past VBAT_IGNORE_MS
+  float steerDeg = 0; bool steerFault = false;
+  bool gyroOk = false; float yawRadS = 0;  // + = counter-clockwise from above
+  bool modeBtn = false;                    // pressed
+  float dirReq = 1.0f;                     // +1 forward / -1 reverse switch
+};
+
+// Debounce: output follows the raw condition only after it has held for ms (both set and clear).
+struct Debounce {
+  bool state = false, pending = false;
+  uint32_t since = 0;
+  bool update(bool raw, uint32_t now, uint32_t ms);
+};
+
+// Condition that must hold continuously for longer than ms.
+struct HoldTimer {
+  bool active = false;
+  uint32_t since = 0;
+  bool update(bool cond, uint32_t now, uint32_t ms);
+};
+
+// Resting-voltage average: samples only while the wheels are stopped; valid after VBAT_REST_AVG_MS.
+struct RestAvg {
+  bool collecting = false, valid = false;
+  uint32_t start = 0;
+  float sum = 0, avg = 0;
+  uint16_t n = 0;
+  void update(bool resting, float v, uint32_t now);
+};
+
+struct CtrlState {
+  bool bootChecked = false;   // first replies from both boards read
+  bool everLinked = false;
+  uint8_t mode = 0;           // boot in 4 mph mode
+  bool armed = false;
+  float dirSign = 1.0f;
+  float vRef = 0, aRef = 0;   // speed profile: signed command speed (m/s), accel (m/s^2)
+  bool decelPrev = false;
+  float kappa = 0;            // commanded curvature (1/m), slew-limited
+  bool faultStop = false;     // latched: stop at FAULT_DECEL_G until stopped
+  bool yawFaultLatched = false;
+  bool manualReset = false;   // latched: watchdog/panic reboot or motor-board fault -> hold mode 3 s
+  bool boardsDisabled = false;// motor-board fault: Disable bit to both boards
+  bool rebootStop = false;    // rolling when the ESP32 booted -> gentle stop
+  Debounce dbWarn, dbLimp, dbStop;
+  RestAvg rest;
+  HoldTimer yawBad, wheelBad;
+  bool lastModeBtn = false;
+  uint32_t modeDownMs = 0, lastModeChangeMs = 0;
+  int16_t prevCmdL = 0, prevCmdR = 0;
+  float vbatPeak = 0;
+  uint16_t boardFaultCount = 0;
+};
+
+struct CtrlOut {
+  int16_t cmdL = 0, cmdR = 0;   // after the steering mix, before the right-wheel inversion
+  bool disable = false;         // send wState Disable to both boards
+  float decelG = 0;             // slow-down being commanded (g), 0 when not slowing
+  bool decelerating = false, braking = false, pedal = false;
+  bool hardFault = false, battWarn = false, battLimp = false, battStop = false;
+  bool packTooFull = false, restValid = false, sportLocked = false;
+  bool yawFault = false, boardFault = false;
+  float vMs = 0, kappaReq = 0, kappaLim = 0, yawTarget = 0;
+  const char *status = "";
+};
+
+void controlInit(CtrlState &st, bool watchdogReset);
+void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out);
+
+// ---- Pure helpers (unit-tested) ----
+bool brakeOverridesThrottle(float brk);                    // the ONE brake-vs-throttle rule
+float throttleTargetMps(bool armed, float thr, float brk, float capMph, float dirSign, float unitsPerMps);
+float latCapG(float brakeG);                               // friction ellipse: lateral g left at this braking
+float kappaLimit(float vMs, float brakeG);                 // min(ellipse lateral / max(v,1)^2, 30 deg lock)
+float kappaFromWheelDeg(float wheelDeg);
+float slewToward(float x, float target, float maxStep);
+float unitsPerMps(float vRamp);

@@ -1,0 +1,327 @@
+#include "control.h"
+#include <math.h>
+
+static constexpr float DEG2RAD = 0.017453293f;
+static constexpr float KAPPA_LOCK = 0.48354f;  // tan(30 deg) / 1.194 m, checked below
+static_assert(VIRTUAL_LOCK_DEG == 30.0f && WHEELBASE_M == 1.194f, "update KAPPA_LOCK");
+
+static float clampf(float x, float lo, float hi) { return x < lo ? lo : (x > hi ? hi : x); }
+static float signf(float x) { return x < 0.0f ? -1.0f : 1.0f; }
+
+// ---------------- helpers ----------------
+
+bool Debounce::update(bool raw, uint32_t now, uint32_t ms) {
+  if (raw == state) {
+    pending = false;
+  } else if (!pending) {
+    pending = true;
+    since = now;
+  } else if (now - since >= ms) {
+    state = raw;
+    pending = false;
+  }
+  return state;
+}
+
+bool HoldTimer::update(bool cond, uint32_t now, uint32_t ms) {
+  if (!cond) {
+    active = false;
+    return false;
+  }
+  if (!active) {
+    active = true;
+    since = now;
+  }
+  return now - since > ms;
+}
+
+void RestAvg::update(bool resting, float v, uint32_t now) {
+  if (!resting) {
+    collecting = valid = false;
+    return;
+  }
+  if (!collecting) {
+    collecting = true;
+    valid = false;
+    start = now;
+    sum = 0;
+    n = 0;
+  }
+  sum += v;
+  n++;
+  if (now - start >= VBAT_REST_AVG_MS) {  // rolling: keep the latest ~1 s
+    avg = sum / (float)n;
+    valid = true;
+    start = now;
+    sum = 0;
+    n = 0;
+  }
+}
+
+bool brakeOverridesThrottle(float brk) { return brk > BRAKE_OVERRIDE_THRESH; }
+
+// The only source of a non-zero speed target. Brake above the threshold -> 0, whatever the throttle says.
+float throttleTargetMps(bool armed, float thr, float brk, float capMph, float dirSign, float upm) {
+  if (!armed || brakeOverridesThrottle(brk)) return 0.0f;
+  thr = clampf(thr, 0.0f, 1.0f);
+  float units = thr * (capMph / SPEED_CAP_MPH) * (float)BUS_MAX_SPEED;
+  return dirSign * units / upm;
+}
+
+float latCapG(float brakeG) {
+  float b = clampf(brakeG, 0.0f, BRAKE_CAP_G) / BRAKE_CAP_G;
+  return TURN_CAP_G * sqrtf(fmaxf(0.0f, 1.0f - b * b));
+}
+
+float kappaLimit(float vMs, float brakeG) {
+  float v = fmaxf(fabsf(vMs), CURV_V_FLOOR_MPS);
+  return fminf(latCapG(brakeG) * G_MPS2 / (v * v), KAPPA_LOCK);
+}
+
+float kappaFromWheelDeg(float wheelDeg) {
+  float d = clampf(wheelDeg, -WHEEL_LOCK_DEG, WHEEL_LOCK_DEG);
+  return tanf(d / WHEEL_LOCK_DEG * VIRTUAL_LOCK_DEG * DEG2RAD) / WHEELBASE_M;
+}
+
+float slewToward(float x, float target, float maxStep) {
+  if (target > x) return fminf(target, x + maxStep);
+  if (target < x) return fmaxf(target, x - maxStep);
+  return x;
+}
+
+float unitsPerMps(float vRamp) { return (float)BUS_MAX_SPEED / (vRamp * MPH_PER_VOLT * MPS_PER_MPH); }
+
+// ---------------- controller ----------------
+
+void controlInit(CtrlState &st, bool watchdogReset) {
+  st = CtrlState();
+  st.manualReset = watchdogReset;
+}
+
+void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
+  const float dt = CMD_PERIOD_S;
+  const uint32_t now = in.nowMs;
+  out = CtrlOut();
+
+  const bool bothLinks = in.linkL && in.linkR;
+  const float vMs = fminf(0.5f * (fabsf(in.kmhL) + fabsf(in.kmhR)) / 3.6f, 15.0f);  // clamp garbage
+  out.vMs = vMs;
+  const float vRamp = (in.vbatValid && in.vbat > 20.0f) ? in.vbat : VBAT_DEFAULT_V;
+  const float upm = unitsPerMps(vRamp);
+
+  // ---- Boot: Disable frames until both boards answer, then check for rolling ----
+  if (!st.bootChecked) {
+    if (!bothLinks) {
+      out.disable = true;
+      out.status = "WAIT BUS";
+      return;
+    }
+    st.bootChecked = true;
+    st.everLinked = true;
+    if (vMs / MPS_PER_MPH > REBOOT_ROLLING_MPH) {
+      // Direction from the replies; both boards must agree, otherwise stay on the boards' soft brake.
+      float sL = signf(in.kmhL * BUS_KMH_SIGN_L), sR = signf(in.kmhR * BUS_KMH_SIGN_R);
+      st.rebootStop = true;
+      if (sL == sR) {
+        st.dirSign = sL;
+        st.vRef = sL * vMs;
+        st.decelPrev = true;  // already at the wheel speed: no snap needed
+      } else {
+        st.boardsDisabled = true;
+        st.manualReset = true;
+      }
+    }
+  }
+  if (bothLinks) st.everLinked = true;
+  const bool stopped = bothLinks && fabsf(in.kmhL) < STOPPED_KMH && fabsf(in.kmhR) < STOPPED_KMH;
+
+  // ---- Battery ----
+  out.battWarn = st.dbWarn.update(in.vbatValid && in.vbat < VBAT_WARN_V, now, VBAT_DEBOUNCE_MS);
+  out.battLimp = st.dbLimp.update(in.vbatValid && in.vbat < VBAT_LIMP_V, now, VBAT_DEBOUNCE_MS);
+  out.battStop = st.dbStop.update(in.vbatValid && in.vbat < VBAT_STOP_V, now, VBAT_DEBOUNCE_MS);
+  out.sportLocked = in.vbatValid && in.vbat > VBAT_SPORT_LOCK_V;
+  if (in.vbatValid && in.vbat > st.vbatPeak) st.vbatPeak = in.vbat;
+
+  // ---- Mode button: press = next mode; while a reset latch is set, hold 3 s stopped = reset ----
+  if (in.modeBtn && !st.lastModeBtn) st.modeDownMs = now;
+  if (st.manualReset) {
+    if (!in.modeBtn || !stopped) st.modeDownMs = now;
+    else if (now - st.modeDownMs >= MANUAL_RESET_HOLD_MS) {
+      st.manualReset = false;
+      st.boardsDisabled = false;
+      st.rebootStop = false;
+    }
+  } else if (in.modeBtn && !st.lastModeBtn && now - st.lastModeChangeMs > 200) {
+    st.mode = (uint8_t)((st.mode + 1) % NUM_SPEED_MODES);
+    if (out.sportLocked && st.mode == MODE_SPORT) st.mode = 0;  // full pack: cycle 4 <-> 7
+    st.lastModeChangeMs = now;
+  }
+  st.lastModeBtn = in.modeBtn;
+  if (out.battLimp) st.mode = 0;
+  if (out.sportLocked && st.mode == MODE_SPORT) st.mode = 1;
+
+  // ---- Motor-board fault: a board stopped answering, or left/right speed far from the commanded split ----
+  bool boardMissing = st.everLinked && !bothLinks;
+  bool mismatch = false;
+  if (!st.boardsDisabled && bothLinks && vMs > WHEEL_CHECK_MIN_MPS) {
+    float measDiff = fabsf(in.kmhR) / 3.6f - fabsf(in.kmhL) / 3.6f;
+    float cmdDiff = (fabsf((float)st.prevCmdR) - fabsf((float)st.prevCmdL)) / upm;
+    mismatch = fabsf(measDiff - cmdDiff) > fmaxf(WHEEL_MISMATCH_MPS, WHEEL_MISMATCH_FRAC * vMs);
+  }
+  bool mismatchFault = st.wheelBad.update(mismatch, now, WHEEL_MISMATCH_MS);
+  if ((boardMissing || mismatchFault) && !st.boardsDisabled) {
+    st.boardsDisabled = true;
+    st.manualReset = true;
+    st.boardFaultCount++;
+  }
+  out.boardFault = st.boardsDisabled;
+
+  // Stopped with the profile at 0: a fault stop is over; the yaw fault (needs > 1 m/s) can be re-armed.
+  const bool atRest = stopped && st.vRef == 0.0f;
+  if (atRest) st.yawFaultLatched = false;
+
+  // ---- Gyro yaw-rate check: measured vs commanded (v x kappa from the last cycle) ----
+  float vSigned = (st.vRef < 0.0f) ? -vMs : vMs;
+  float yawTargetPrev = vSigned * st.kappa;
+  bool yawBad = in.gyroOk && vMs > YAW_CHECK_MIN_MPS && !st.boardsDisabled &&
+                fabsf(in.yawRadS - yawTargetPrev) > YAW_MISMATCH_RAD_S + YAW_MISMATCH_FRAC * fabsf(yawTargetPrev);
+  if (st.yawBad.update(yawBad, now, YAW_MISMATCH_MS)) st.yawFaultLatched = true;
+  out.yawFault = st.yawFaultLatched;
+
+  // ---- Faults and arming ----
+  out.hardFault = in.thrFault || in.brkFault || in.estop || in.steerFault || st.yawFaultLatched;
+  st.faultStop = out.hardFault || (st.faultStop && !atRest);  // latched until stopped
+  if (out.hardFault || out.battStop || st.boardsDisabled || st.manualReset || st.rebootStop) st.armed = false;
+  if (st.rebootStop && atRest && in.thr < THR_ARM_MAX && !st.manualReset) st.rebootStop = false;
+  // Resting voltage: averaged only while everything else is ready to arm, so every arm (boot or
+  // re-arm) is checked against a fresh 1 s average taken with the wheels stopped.
+  bool readyButVolts = !st.armed && !out.hardFault && !out.battStop && !st.boardsDisabled && !st.manualReset &&
+                       !st.rebootStop && in.thr < THR_ARM_MAX && atRest;
+  st.rest.update(readyButVolts && in.vbatValid, in.vbat, now);
+  out.restValid = st.rest.valid;
+  out.packTooFull = st.rest.valid && st.rest.avg > VBAT_ARM_MAX_V;
+  bool canArm = readyButVolts && st.rest.valid && !out.packTooFull;
+  if (!st.armed && canArm) st.armed = true;
+
+  // Direction: only at standstill
+  if (atRest && !st.rebootStop) st.dirSign = in.dirReq;
+
+  // ---- Boards disabled: Disable bit to both, nothing driven, state reset ----
+  if (st.boardsDisabled) {
+    st.vRef = st.aRef = st.kappa = 0.0f;
+    st.decelPrev = false;
+    st.prevCmdL = st.prevCmdR = 0;
+    out.disable = true;
+    out.status = st.manualReset ? "BOARD FAULT: hold mode 3 s" : "BOARD FAULT";
+    return;
+  }
+
+  // ---- Speed target (brake override lives in throttleTargetMps) ----
+  out.pedal = brakeOverridesThrottle(in.brk);
+  float capMph = SPEED_MODES_MPH[st.mode];
+  float dirOk = (st.dirSign == in.dirReq) ? 1.0f : 0.0f;
+  float vTgt = dirOk * throttleTargetMps(st.armed, in.thr, in.brk, capMph, st.dirSign, upm);
+  // Overspeed governor: measured wheel speed above the mode cap lowers the target by the excess.
+  float capMs = capMph * MPS_PER_MPH;
+  float wheelMax = fmaxf(fabsf(in.kmhL), fabsf(in.kmhR)) / 3.6f;
+  if (wheelMax > capMs) {
+    float mag = fmaxf(0.0f, fabsf(st.vRef) - (wheelMax - capMs));
+    if (fabsf(vTgt) > mag) vTgt = signf(vTgt) * mag;
+  }
+
+  // Deceleration in use if the profile has to come down (g)
+  float decelG = out.pedal ? BRAKE_PEDAL_MIN_G + clampf(in.brk, 0.0f, 1.0f) * (BRAKE_PEDAL_MAX_G - BRAKE_PEDAL_MIN_G)
+                           : LIFT_DECEL_G;
+  if (out.battStop) decelG = fmaxf(decelG, LOWBATT_STOP_DECEL_G);
+  if (st.rebootStop) decelG = fmaxf(decelG, REBOOT_STOP_DECEL_G);
+  if (st.faultStop) decelG = FAULT_DECEL_G;
+  decelG = fminf(decelG, BRAKE_CAP_G);
+
+  // ---- Jerk-limited speed profile ----
+  bool decelerating = st.vRef != 0.0f && (vTgt * st.vRef <= 0.0f || fabsf(vTgt) < fabsf(st.vRef));
+  if (vTgt * st.vRef < 0.0f) vTgt = 0.0f;  // never reverse through zero
+  if (decelerating && !st.decelPrev && bothLinks) {
+    // Start of a slow-down: the profile starts from the measured wheel speed (if lower), so braking
+    // current builds now instead of after the motor catches up with a profile that ran ahead.
+    if (vMs < fabsf(st.vRef)) st.vRef = signf(st.vRef) * vMs;
+  }
+  if (decelerating && st.aRef * st.vRef > 0.0f) st.aRef = 0.0f;  // drop drive at once on any slow-down
+  float limit = (decelerating ? decelG : MODE_ACCEL_G[st.mode]) * G_MPS2;
+  const float jerk = JERK_G_PER_S * G_MPS2;
+  float e = vTgt - st.vRef;
+  float aDes = (e == 0.0f) ? 0.0f : signf(e) * fminf(limit, sqrtf(2.0f * jerk * fabsf(e)));
+  st.aRef = slewToward(st.aRef, aDes, jerk * dt);
+  float vNew = st.vRef + st.aRef * dt;
+  if ((e > 0.0f && vNew >= vTgt) || (e < 0.0f && vNew <= vTgt) || e == 0.0f) {
+    vNew = vTgt;
+    if (fabsf(st.aRef) <= jerk * dt * 2.0f || vTgt == 0.0f) st.aRef = 0.0f;
+  }
+  st.vRef = vNew;
+  st.decelPrev = decelerating;
+  out.decelerating = decelerating;
+  out.decelG = decelerating ? decelG : 0.0f;
+  bool braking = decelerating && st.aRef * st.vRef < 0.0f;
+  out.braking = braking;
+
+  // ---- Command (units) with brake feedforward ----
+  float leadUnits = 0.0f;
+  float magCmd = fabsf(st.vRef) * upm;
+  if (braking) {
+    leadUnits = fabsf(st.aRef) / G_MPS2 * BRAKE_LEAD_PER_G * VBAT_DEFAULT_V / vRamp;
+    float leadCeil = BRAKE_CAP_CEILING_G * BRAKE_LEAD_PER_G * VBAT_DEFAULT_V / vRamp;
+    float lo = fmaxf(0.0f, vMs * upm - leadCeil);  // wheel running ahead: braking current capped at the ceiling
+    magCmd = fminf(fmaxf(magCmd - leadUnits, lo), magCmd);  // never above the profile (no drive while braking)
+  } else if (st.vRef == 0.0f) {
+    magCmd = 0.0f;
+  }
+  float base = signf(st.vRef) * fminf(magCmd, (float)BUS_MAX_SPEED);
+  if (st.vRef == 0.0f) base = 0.0f;
+
+  // ---- Steering: curvature cap (grip ellipse + 30 deg lock), slewed ----
+  float kappaReq = kappaFromWheelDeg(in.steerDeg);
+  float kLim = kappaLimit(vMs, decelerating ? decelG : 0.0f);
+  float kTgt = st.faultStop ? 0.0f : clampf(kappaReq, -kLim, kLim);  // fault: straighten while braking
+  st.kappa = slewToward(st.kappa, kTgt, KAPPA_SLEW_PER_M_PER_S * dt);
+  out.kappaReq = kappaReq;
+  out.kappaLim = kLim;
+
+  // ---- Yaw hold: normal = +-c; while braking it may only REDUCE braking on one side ----
+  float yawTarget = ((st.vRef < 0.0f) ? -vMs : vMs) * st.kappa;
+  out.yawTarget = yawTarget;
+  float corr = 0.0f;
+  if (in.gyroOk && vMs > YAW_MIN_SPEED_MS && !st.yawFaultLatched)
+    corr = YAW_KP * (yawTarget - in.yawRadS) * TRACK_M * 0.5f * upm;
+  float h = st.kappa * TRACK_M * 0.5f;
+  float lf = base * (1.0f - h), rf = base * (1.0f + h);
+  float cMax = YAW_CORR_MAX * fabsf(base);
+  float c = isfinite(corr) ? clampf(corr, -cMax, cMax) : 0.0f;
+  if (base != 0.0f && c != 0.0f) {
+    if (!braking) {
+      rf += c;
+      lf -= c;
+    } else {
+      // Same differential (2c) on the one side where it means less braking, at most that side's lead.
+      float adjR = c, adjL = -c;
+      if (signf(adjR) == signf(rf)) rf += signf(adjR) * fminf(2.0f * fabsf(c), leadUnits * (1.0f + h));
+      else lf += signf(adjL) * fminf(2.0f * fabsf(c), leadUnits * (1.0f - h));
+    }
+  }
+  float peak = fmaxf(fabsf(lf), fabsf(rf));
+  if (peak > (float)BUS_MAX_SPEED) {
+    float k = (float)BUS_MAX_SPEED / peak;
+    lf *= k;
+    rf *= k;
+  }
+  out.cmdL = (int16_t)lroundf(clampf(lf, -(float)BUS_MAX_SPEED, (float)BUS_MAX_SPEED));
+  out.cmdR = (int16_t)lroundf(clampf(rf, -(float)BUS_MAX_SPEED, (float)BUS_MAX_SPEED));
+  st.prevCmdL = out.cmdL;
+  st.prevCmdR = out.cmdR;
+
+  if (st.manualReset) out.status = "RESET: hold mode 3 s";
+  else if (st.rebootStop) out.status = "REBOOT STOP";
+  else if (st.armed) out.status = "ARMED";
+  else if (out.packTooFull) out.status = "PACK TOO FULL";
+  else if (st.faultStop || out.hardFault) out.status = "FAULT";
+  else if (!st.rest.valid) out.status = "SAFE (vbat)";
+  else out.status = "SAFE";
+}
