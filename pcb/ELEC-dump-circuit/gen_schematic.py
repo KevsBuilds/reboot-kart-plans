@@ -45,6 +45,8 @@ def dump(x, ind=0):
 
 _libs = {}
 def lib(name):
+    if name == LOCAL_LIB:
+        return local_symbols()
     if name not in _libs:
         with open(f"{SYMDIR}/{name}.kicad_sym") as f:
             tree = parse(tokenize(f.read()))[0]
@@ -92,6 +94,23 @@ def pins_of(symtree):
 
 U = lambda: str(uuid.uuid4())
 def fmt(v): return ("%.3f" % v).rstrip("0").rstrip(".")
+
+LOCAL_LIB = "ELEC-dump-circuit"
+def local_symbols():
+    """Project symbols (written to ELEC-dump-circuit.kicad_sym). LM4040LP-5_P1A = stock LM4040LP-5 plus
+    TO-92 pin 1 (TI SNOS633 Table 4-1: 'Must float or connect to anode'), so pin 1 is wired to GND."""
+    import copy
+    t = flat_symbol("Reference_Voltage", "LM4040LP-5")
+    t = copy.deepcopy(t)
+    t[1] = '"LM4040LP-5_P1A"'
+    for e in t:
+        if isinstance(e, list) and e[0] == "symbol":
+            e[1] = e[1].replace("LM4040LP-5", "LM4040LP-5_P1A")
+            if e[1].endswith('_1_1"'):
+                e.append(parse(tokenize('(pin passive line (at -1.27 -3.81 90) (length 2.54) '
+                                        '(name "A*" (effects (font (size 1.27 1.27)))) '
+                                        '(number "1" (effects (font (size 1.27 1.27)))))'))[0])
+    return {"LM4040LP-5_P1A": t}
 
 # ---------- design data ----------
 # (ref, lib:symbol, value, footprint, {pin: net}, unit, bom-fields)
@@ -170,8 +189,8 @@ part("D5", "Device:LED", "GRN PWR", "LED_THT:LED_D5.0mm", {"1": "PWR_LED", "2": 
 part("R5", "Device:R", "4.7k", R0207, {"1": "PWR_LED", "2": "GND"}, mpn="MFR-25FBF52-4K7", dk="13-MFR-25FBF52-4K7CT-ND", price="0.10")
 part("R6", "Device:R", "3.3k", R0207, {"1": "+12V", "2": "VREF"}, mpn="MFR-25FBF52-3K3", dk="13-MFR-25FBF52-3K3CT-ND", price="0.10",
      note="LM4040 bias 2.1 mA at 11.8 V")
-part("U2", "Reference_Voltage:LM4040LP-5", "LM4040AIZ-5.0", TO92, {"2": "VREF", "3": "GND"}, mpn="LM4040AIZ-5.0/NOPB",
-     dk="LM4040AIZ-5.0/NOPB-ND", price="1.70", note="5.000 V +/-0.1 %, 100 ppm/C max")
+part("U2", "ELEC-dump-circuit:LM4040LP-5_P1A", "LM4040AIZ-5.0", TO92, {"1": "GND", "2": "VREF", "3": "GND"}, mpn="LM4040AIZ-5.0/NOPB",
+     dk="LM4040AIZ-5.0/NOPB-ND", price="1.70", note="5.000 V +/-0.1 %, 100 ppm/C max; TO-92 2 = K, 3 = A, 1 tied to A (TI SNOS633); figure is BOTTOM view")
 part("C7", "Device:C", "100n", CDISC, {"1": "VREF", "2": "GND"}, mpn="FG28X7R1H104KNT06", dk="445-173263-1-ND", price="0.25")
 block("2. CONTROL SUPPLY (bus-powered, works with ESP32 dead) + 5.000 V REFERENCE", ["R2","D3","C4","U1","R3","R4","C5","C6","D4","D5","R5","R6","U2","C7"])
 
@@ -230,9 +249,18 @@ part("R21", "Device:R", "10k", R0207, {"1": "FLOW_B", "2": "GND"}, mpn="MFR-25FB
 part("Q5", "Transistor_BJT:2N3904", "2N3904", TO92, {"1": "GND", "2": "FLOW_B", "3": "FLOW"}, mpn="2N3904BU", dk="2N3904FS-ND", price="0.20",
      note="SW_D high (no current) -> FLOW low; SW_D low (current flowing) -> FLOW high")
 part("R22", "Device:R", "10k", R0207, {"1": "+12V", "2": "FLOW"}, mpn="MFR-25FBF52-10K", dk="13-MFR-25FBF52-10KCT-ND", price="0.10")
-part("R23", "Device:R", "2.7M", R0207, {"1": "FLOW", "2": "TIMER"}, mpn="MFR-25FBF52-2M7", dk="13-MFR-25FBF52-2M7CT-ND", price="0.10",
-     note="tau = 2.71 s -> trip 2.98 s at 100 % dump")
-part("C12", "Device:C", "1u 5% film", CFILM, {"1": "TIMER", "2": "GND"}, mpn="R82DC4100DQ60J", dk="399-R82DC4100DQ60JCT-ND", price="0.70")
+part("D10", "Diode:1N4148", "1N4148", D35, {"1": "CHG", "2": "FLOW"}, mpn="1N4148", dk="1N4148FS-ND", price="0.10",
+     note="timer CHARGE steering (FLOW high)")
+part("R23", "Device:R", "649k", R0207, {"1": "CHG", "2": "TIMER"}, mpn="MFR-25FBF52-649K", dk="13-MFR-25FBF52-649KCT-ND", price="0.10",
+     note="charge: tau_c 3.05 s -> 100 % dump trips 3.5 s (SPEC 6)")
+part("R31", "Device:R", "8.06M", R0207, {"1": "TIMER", "2": "DIS_M"}, mpn="RNF14FTD8M06 (or 1 % 8.06M)", dk="RNF14FTD8M06CT-ND", price="0.10",
+     note="discharge (cooling) half 1: R_D = 16.1M, tau_d 76 s")
+part("R32", "Device:R", "8.06M", R0207, {"1": "DIS_M", "2": "DIS_D"}, mpn="RNF14FTD8M06 (or 1 % 8.06M)", dk="RNF14FTD8M06CT-ND", price="0.10",
+     note="discharge half 2; continuous > 100 W (2 x 50 W no-heatsink) trips")
+part("D11", "Diode:1N4148", "1N4148", D35, {"1": "FLOW", "2": "DIS_D"}, mpn="1N4148", dk="1N4148FS-ND", price="0.10",
+     note="timer DISCHARGE steering (FLOW low)")
+part("C12", "Device:C", "4.7u 5% film 63V", "Capacitor_THT:C_Rect_L18.0mm_W11.0mm_P15.00mm_FKS3_FKP3", {"1": "TIMER", "2": "GND"},
+     mpn="R60DN44705030J", dk="399-11494-ND", price="1.50", note="timer C; check lead pitch in the KEMET R60 datasheet")
 part("D6", "Diode:1N4148", "1N4148", D35, {"1": "+12V", "2": "TIMER"}, mpn="1N4148", dk="1N4148FS-ND", price="0.10",
      note="empties C12 when power is removed")
 part("U5", "Timer:TLC555xP", "TLC555IP", DIP8, {"1": "GND", "2": "TRIG", "3": "EN_CMD", "4": "+12V", "5": "CV", "6": "TIMER", "7": "LATCH_N", "8": "+12V"},
@@ -246,7 +274,7 @@ part("C15", "Device:C", "100n", CDISC, {"1": "+12V", "2": "GND"}, mpn="FG28X7R1H
 part("R25", "Device:R", "470R", R0207, {"1": "EN_CMD", "2": "G_EN"}, mpn="MFR-25FBF52-470R", dk="13-MFR-25FBF52-470RCT-ND", price="0.10")
 part("R26", "Device:R", "10k", R0207, {"1": "G_EN", "2": "GND"}, mpn="MFR-25FBF52-10K", dk="13-MFR-25FBF52-10KCT-ND", price="0.10",
      note="Q2 gate pull-down")
-block("5. CURRENT-FLOW DETECT + 3 s LATCH (Q2 OFF until power cycle)", ["R20","R21","Q5","R22","R23","C12","D6","U5","R24","C13","D7","C14","C15","R25","R26"])
+block("5. CURRENT-FLOW DETECT + THERMAL-MODEL LATCH (fast heat / slow cool; Q2 OFF until power cycle)", ["R20","R21","Q5","R22","D10","R23","R31","R32","D11","C12","D6","U5","R24","C13","D7","C14","C15","R25","R26"])
 
 # --- 6. Indicators + optional status ---
 part("Q6", "Transistor_FET:2N7000", "2N7000", TO92, {"1": "GND", "2": "FLOW", "3": "ACT_N"}, mpn="2N7000", dk="2N7000FS-ND", price="0.40")
@@ -354,7 +382,7 @@ for p in P:
 
 text("ELEC-dump-circuit  -  regen dump / brake chopper for the 12S LiFePO4 board-side bus (Reboot Kart)", 20, 18, 2.5, True)
 text("Dump ON when BUS > 43.50 V, OFF below 42.50 V (LM4040 5.000 V ref, 0.1 % divider). Q1 switches 2 x 3R 100W in parallel (1.5 ohm, 29 A at 43.5 V).\n"
-     "Q2 (normally ON) opens and LATCHES if current flows in RL with high average duty for ~3 s (shorted Q1, stuck comparator, overfull pack). Reset = power cycle.\n"
+     "Q2 (normally ON) opens and LATCHES when the RL heat model trips (3.5 s at 100 %, continuous > 100 W) (shorted Q1, stuck comparator, overfull pack). Reset = power cycle.\n"
      "UVLO: Vcc < 9.5 V forces Q1 and Q2 OFF. All logic powered from the bus through TL783. See SPEC.md for math, failure modes and the bench test.", 20, 30, 1.5)
 y = 48
 CH = 30
@@ -375,6 +403,13 @@ for title, refs in blocks:
 W('\t(sheet_instances\n\t\t(path "/"\n\t\t\t(page "1")\n\t\t)\n\t)\n\t(embedded_fonts no)\n)')
 if y > 575:
     raise SystemExit(f"layout overflows A1 (y={y})")
+with open(os.path.join(HERE, LOCAL_LIB + ".kicad_sym"), "w") as f:
+    f.write('(kicad_symbol_lib\n\t(version 20251024)\n\t(generator "gen_schematic.py")\n')
+    for t in local_symbols().values():
+        f.write("\t" + dump(t, 1) + "\n")
+    f.write(")\n")
+with open(os.path.join(HERE, "sym-lib-table"), "w") as f:
+    f.write('(sym_lib_table\n\t(version 7)\n\t(lib (name "%s") (type "KiCad") (uri "${KIPRJMOD}/%s.kicad_sym") (options "") (descr "project symbols"))\n)\n' % (LOCAL_LIB, LOCAL_LIB))
 with open(os.path.join(HERE, NAME + ".kicad_sch"), "w") as f:
     f.write("\n".join(out) + "\n")
 
@@ -382,7 +417,7 @@ with open(os.path.join(HERE, NAME + ".kicad_sch"), "w") as f:
 # DigiKey PNs seen on a DigiKey listing in the Dec 7 2026 search; all others follow DigiKey's
 # usual pattern or are blank and must be checked in the cart before ordering.
 SEEN = {"IRFP4110PBFXKMA1", "TL783CKCSE3", "LM2903P", "TC4422VPA", "HSC1003R0J", "MBRF20100CTG",
-        "1.5KE16A (Littelfuse)", "MFP-25BRD52-75K", "R82DC4100DQ60J", "36-5000-ND", "36-5001-ND"}
+        "1.5KE16A (Littelfuse)", "MFP-25BRD52-75K", "R82DC4100DQ60J", "R60DN44705030J", "36-5000-ND", "36-5001-ND"}
 MECH = [  # (qty, item, mpn, digikey, unit_usd, note)
     (1, "Heatsink for Q1, Q2, D1", "extrusion >= 100x60x25 mm, <= 2.5 C/W", "", "12.00", "choose on DigiKey (Heat Sinks, board-level/extrusion); drill M3 x3"),
     (2, "TO-247 insulator pad", "SP400-0.007-00-104 (Bergquist)", "", "1.50", "Q1 tab = SW_D, Q2 tab = MID: must be insulated from the heatsink"),
@@ -390,7 +425,7 @@ MECH = [  # (qty, item, mpn, digikey, unit_usd, note)
     (1, "TO-220 clip-on heatsink for U1", "~20-25 C/W clip-on", "", "1.00", "U1 tab = +12V: heatsink must not touch anything else"),
     (4, "Ring terminal M4, 12 AWG", "", "", "0.40", "J1-J4"),
     (4, "M4 screw + nut + lock washer", "", "", "0.30", "J1-J4"),
-    (1, "Resistor heatsink plate + vented metal cage", "Al plate >= 3 mm, ~200x150 mm", "", "15.00", "RL1/RL2 mount here; HSC100 rating assumes a heatsink"),
+    (1, "Resistor heatsink plate + vented metal cage", "Al plate ~300x200x3 mm (separate, not the battery tray) + thermal compound", "", "15.00", "RL1/RL2 mount here; timer slow end tuned to 2 x 50 W (SPEC 6)"),
     (2, "12 AWG silicone wire, red/black", "", "", "", "J1/J2 to bus (<= 30 cm, twisted), J3/J4 to RL (twisted)"),
 ]
 

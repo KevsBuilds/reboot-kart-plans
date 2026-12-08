@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "ELEC-dump-circuit") (type "KiCad") (uri "${KIPRJMOD}/ELEC-dump-circuit.kicad_sym") (options "") (descr "project symbols"))
+)
