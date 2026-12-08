@@ -79,6 +79,22 @@ Not changed: timers fire one 50 ms tick after the limit (matches "for > X ms"); 
 
 Sim effect ([`sim-results-dec8.md`](../esp32/controller/host/sim-results-dec8.md)): regen-only stops unchanged (200 lb still 12.1 ft from 7 mph, 15.2 ft from 8 mph: the open issue stands); pad stops 0.1-0.8 ft shorter because regen now keeps working with the pads (e.g. mu 0.45, 200 lb, 10 mph, pads mu 0.5: 14.8 -> 13.9 ft).
 
+## Dec 8: 200 lb stop-distance gap, options sweep and decision
+Open issue: at the 0.18 g cap the 200 lb rider stops in 12.1 ft from 7 mph (target <= 12) and 15.2 ft from 8 mph (target <= 15), regen only. Swept in the host sim on 6e6d29f (scratch copy, mu 0.45; "pedal / kill" = pedal stop short of end-of-travel / kill switch or end-of-travel switch, both fault stops with no trim):
+
+| Option | 200 lb 7 mph pedal / kill (<= 12 ft) | 200 lb 8 mph pedal / kill (<= 15 ft) | 120 lb max peak (limit cap + 5 %) | Grip used mu 0.35 | Result |
+|---|---|---|---|---|---|
+| Current (0.85 boot lead, trim up 0.05/s) | 12.1 / 12.1 | 15.2 / 15.3 | 0.186 g | 88 % | misses by 0.1-0.3 ft |
+| (a) trim-up 0.5 / 1.0 per s | 11.8 / 12.1 | 14.8-14.9 / 15.3 | 0.186 g | 90-91 % | kill switch unchanged (no trim in fault stops) |
+| (b) profile-tracking term Kt 0.3 / 0.6 | 11.8 / 11.5 | 14.8 / 14.5 | **0.193 / 0.200 g** | 89 % | light-rider overshoot |
+| (c) boot lead 0.90 / 0.95 | 11.9 / 11.7 | 15.0 / 14.8 | **0.192 / 0.198 g** | 88 % | light-rider overshoot |
+| (e) tracking term only after 300 ms | 11.6-12.0 | 14.6-14.9 | **0.205-0.232 g** | 93-100 % | worse |
+| (d) cap 0.19 g (what-if) | 11.7 / 11.7 | 14.7 / 14.7 | 0.197 g (limit 0.1995) | 92-93 %, no lock | meets all, 0.3 ft margin |
+
+**Decision (Claude, delegated by Kevin, Dec 8): keep `BRAKE_CAP_G` 0.18 g; no code change.** Only (d) meets everything, but it breaks the approved grip rule: cap = 0.85 x 0.65 mu / (1 + 0.258 mu) gives 0.177 g at mu 0.35 (where 0.18 came from); 0.19 g needs **mu >= 0.38** (0.37 -> 0.188, 0.38 -> 0.193, 0.40 -> 0.203 g). Raising it before the floor is measured trades 0.3 ft for slip margin on a slick floor, and a rear skid with front casters can become a spin. The 0.1-0.2 ft miss is inside sim error.
+
+**Rule from here:** after the grip test, set `BRAKE_CAP_G` (and `BRAKE_PEDAL_MAX_G`, `FAULT_DECEL_G` with it) = min(formula(measured mu), 0.30 ceiling). If mu >= 0.38 the cap comes out >= 0.19 g, which clears both targets for 200 lb in the sim. Feb 7 measured stops decide either way; if the heaviest rider misses with mu < 0.38, the options are fewer than 8 mph in sport, or revisit the targets, not a cap above the grip rule.
+
 ## Stop targets (approved Dec 7, Dec 7c): regen only
 **The scrub pads never count toward a stop target.** Targets are electronic (regen) braking alone, full pedal or kill switch:
 
