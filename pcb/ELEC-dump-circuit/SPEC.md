@@ -586,6 +586,8 @@ Every claim was checked against our schematic first; refdes in the review matche
 | 8 | Insulated ≥ 40 A terminals, layout | Partly (v1 had bare M4 lugs, no placement rules) | TB1 YK9010423000G (65 A, cover); cap/diode/Kelvin/GND rules | bare lugs → covered 65 A block |
 | 9 | Remote LATCHED LED | Yes (board-only LED isn't seen while riding) | J7 + R35 (on-board series R), separate branch | board only → dash + board |
 
+**Gemini round 3 (Dec 8):** approved to order, option A.
+
 ## 13b. Review log: second Gemini review (summary only, files not attached), Dec 8 (rev B 877b828 → rev B2)
 | # | Claim / request | Confirmed? | Change | Before → after |
 |---|---|---|---|---|

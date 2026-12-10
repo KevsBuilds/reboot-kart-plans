@@ -6,6 +6,12 @@ Hoverboard-based electric go-kart: Reboot Engineering's PLTW senior capstone, **
 Motor boards run our fork of **Hoverboard-Firmware-Hack-Gen2.x** (UART bus mode), not ZS-X11H
 controllers. Project overview, safety rules and licenses: [README.md](README.md).
 
+## Open items (Dec 9)
+- **Dump circuit:** Kevin to approve SPEC §10 values; cart-check BOM part numbers (KEMET C12 price + lead pitch); order by Dec 18; build v1 point-to-point by Jan 9; bench supply ≥ 25 V.
+- **Dec 11:** tire grip test (~100 lb, sideways + locked fore-aft, gym/asphalt/concrete, UHMW + rubber pad) → set brake/turn caps and mode speeds; battery arrival tests (both packs); gussets to waterjet.
+- **Dec 13:** flash wheels-up (Eventek 28 V); check BUS_KMH_SIGN_L/R and AS5600 AGC; read the motor-board MOSFET part numbers (must exceed ~47 V); log heatsink temps.
+- **Jan 9:** wheels-up fault injection + unmanned sandbag runs before any rider.
+
 ## Latest changes (Dec 7, grip-limited braking/steering): read first
 Approved by Kevin Dec 7. **All limits in `esp32/controller/src/limits.h`** (units in names, static_assert ceilings); logic in `control.cpp` (pure C++, shared with host tests + sim). Details, sim and the full old -> new table: [docs/braking.md](docs/braking.md#approved-limits-dec-7). Supersedes the Dec 2 braking/steering numbers below.
 
