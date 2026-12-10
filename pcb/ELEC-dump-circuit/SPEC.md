@@ -396,7 +396,7 @@ Q2's gate comes from the TLC555 (rail-to-rail) and is forced low under UV.
 | Q2 pad cut-through (tab = MID) | heatsink at MID | floats: nothing; with Q1 pad also failed, Q1 is bypassed (Q2 still interrupts) | latent |
 | Heatsink touching the frame (standoff broken) | heatsink at GND | harmless alone; with a pad failure = rev A's single-fault hazard | §11 step 0 at service |
 | Q1 open / RL open | no dump | TEST button (no yellow LED, no current on INA228) | silent loss until TEST |
-| One of RL1–RL4 open | dump 1.87 ohm, 23 A: bus settles higher at high regen | INA228 current at TEST (~29 A → ~22 A at 40 V) | degraded |
+| One of RL1–RL4 open | dump 1.87 ohm, 23 A: bus settles higher at high regen | INA228 current at TEST (~29 A → ~22 A at 40 V) | degraded. N−1 absorbs ≤ 1.01 kW at 43.5 V (1.18 kW at 47 V): fine at the 0.78 kW approved cap, but the 0.30 g ceiling (1.6 kW) would push the bus to ~55 V, above D12's 53.2 V min breakdown |
 | Q2 shorted | latch can't interrupt | only matters with a second fault (Q1 short): then no hardware stop. TEST-hold must show red LEDs **and current stops** | pre-ride TEST |
 | Q2 open | no dump | TEST button | silent loss until TEST |
 | Timer/555 fails, Q2 stays ON | no heat-model protection | TEST hold 5 s must latch | pre-ride TEST |
@@ -587,6 +587,11 @@ Every claim was checked against our schematic first; refdes in the review matche
 | 9 | Remote LATCHED LED | Yes (board-only LED isn't seen while riding) | J7 + R35 (on-board series R), separate branch | board only → dash + board |
 
 **Gemini round 3 (Dec 8):** approved to order, option A.
+
+Round 3 triage (Dec 9; the review had no attachments, so board-specific checks were "not verifiable"):
+- **Rejected:** raising V_OFF/V_ON to 42.8/44.5 V. The "43.8 V max charge" in the prompt was wrong: the charger stops at ~41.0 V, the pack rests ~40.5 V (§10); 43.8 V is only the charger-left-on case.
+- **Already covered:** Q1/Q2 short and driver/latch faults (§9, Q2 in series as independent kill); one-resistor-open (§9, now with N−1 numbers); C12 pitch and TB1 footprint (BOM, §10 item 3).
+- **Open:** 1N3595 reported obsolete / 0 stock / ~70-week lead (BOM line 17 says only "listing seen Dec 7"). Check DigiKey before ordering; any substitute must keep ≤ 1 nA leakage (BAS116/BAV199 at ~5 nA probably do not, §6). TE datasheet Rev E/F reportedly states a 200 ms pulse length: unconfirmed, does not change the overload-multiplier basis.
 
 ## 13b. Review log: second Gemini review (summary only, files not attached), Dec 8 (rev B 877b828 → rev B2)
 | # | Claim / request | Confirmed? | Change | Before → after |
