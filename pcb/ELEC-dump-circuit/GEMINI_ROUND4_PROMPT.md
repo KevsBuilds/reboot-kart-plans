@@ -2,7 +2,7 @@
 Attach with it: SPEC.md, BOM.csv, schematic PDF export, calc/ (chatter.py output if handy).
 
 ```
-You are reviewing a regen-dump (brake chopper) circuit for a 10S pack hoverboard-motor go-kart, rev B2. Files attached: SPEC.md, schematic PDF, BOM.csv. Use refdes from the schematic and cite datasheet page/figure for every claim. Say "not verifiable" rather than guess.
+You are reviewing a regen-dump (brake chopper) circuit for a 12S LiFePO4 (40.8 V resting max, 43.8 V absolute max) hoverboard-motor go-kart, rev B2. Files attached: SPEC.md, schematic PDF, BOM.csv. Use refdes from the schematic and cite datasheet page/figure for every claim. Say "not verifiable" rather than guess.
 
 Facts you must NOT contradict (they are in SPEC.md): the charger stops at ~41.0 V, the pack rests at ~40.5 V, arming is blocked above 40.8 V; 43.8 V only occurs if the charger is left on. Dump V_OFF 41.60 V, V_ON 43.47 V (approved). With the pack disconnected, regen at the 0.30 g ceiling can push the bus to ~47 V. Q2 is in series with Q1 as an independent kill; failure modes are in SPEC section 9 and are already covered by a pre-ride TEST: do not re-report those unless you find a case section 9 misses.
 
