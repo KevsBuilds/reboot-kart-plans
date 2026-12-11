@@ -51,7 +51,7 @@ Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed v
 ### What changed in the code (Dec 7)
 - **Speed profile.** Every command is a jerk-limited speed profile (m/s) converted to bus units at the master's voltage. A slow-down starts from the measured wheel speed and drops drive torque at once; braking holds the command `lead` below the **profile** (not the measured wheel), so a wrong lead or a lighter/heavier rider changes the lag, not the long-run decel rate. Braking current is capped at the 0.30 g ceiling's lead if a wheel runs ahead of the profile, and the command never goes above the profile while braking.
 - **Brake overrides throttle in one place:** `throttleTargetMps()` is the only source of a non-zero speed target and returns 0 when brake > 5 % (unit-tested).
-- **Friction ellipse:** lateral cap = 0.14 x sqrt(1 - (decel/0.18)^2) whenever the profile is slowing down (including throttle-lift regen 0.10 g); braking wins, curvature drops at the slew limit. A hard-fault stop slews curvature to straight. Pad contact (contact switch on each pad arm) cuts that wheel's regen by 0.065 g instantly (replaces cap − 0.13 g over 0.3 s). Low speed: brake current down to ~0.3 mph, then VESC handbrake 10 A while pedal > 15 %. Mirror-clamp stronger wheel's brake current to weaker wheel's measured current at 50 Hz.
+- **Friction ellipse:** lateral cap = 0.14 x sqrt(1 - (decel/0.18)^2) whenever the profile is slowing down (including throttle-lift regen 0.10 g); braking wins, curvature drops at the slew limit. A hard-fault stop slews curvature to straight. Pad contact (contact switch on each pad arm) cuts that wheel's regen by 0.065 g instantly. Low speed: brake current down to ~0.3 mph, then VESC handbrake 10 A while pedal > 15 %. Mirror-clamp stronger wheel's brake current to weaker wheel's measured current at 50 Hz.
 - **Yaw hold while braking** may only raise one side's command (less braking on the side the kart pulls toward), at most that side's whole lead.
 - **Faults.** Gyro yaw mismatch -> hard fault. AS5600 STATUS (MD/ML/MH) and AGC every 10 ms. Motor-board fault (one board silent > 300 ms, or left/right mismatch) -> `wState` Disable (bit 64) to **both** boards = the boards' own soft brake, the same thing a board does on a bus timeout, so both sides behave alike even if one no longer hears the ESP32; latched until the 3 s mode-button hold.
 - **ESP32 reboot.** Disable frames until both boards answer (a board only replies to a frame); if > 0.5 mph, a 0.10 g stop in the direction both replies agree on (if they disagree: boards stay disabled, manual reset); stays stopped until speed 0 and throttle 0. `esp_reset_reason()` logged every boot; watchdog/panic -> manual reset. `enableLoopWDT()` added (5 s).
@@ -114,9 +114,9 @@ Open issue: at the 0.18 g cap the 200 lb rider stops in 12.1 ft from 7 mph (targ
 | Mode | From | Target |
 |---|---|---|
 | Normal | 7 mph | <= 12 ft |
-| Sport | 8 mph | <= 15 ft |
+| Sport | 7.5 mph | <= 15 ft (Dec 10 −5 A sim: 14.6 ft) |
 
-Sport is **8 mph** (Dec 7c; was 10). `SPEED_CAP_MPH` 10 stays only as a ceiling (no mode cap can exceed it); 10 mph = possible later unlock, not a target. **Feb 7 acceptance:** 20 stops from 7 mph, full pedal, each <= 12 ft, with the lightest **and** the heaviest rider.
+Sport is **7.5 mph** (Dec 10 late; was 8; 10 mph tier dropped). **Feb 7 acceptance:** sport 7.5 mph stops <= 15 ft (if longer, sport = 7 mph); 20 stops from 7 mph, full pedal, with the lightest **and** the heaviest rider.
 
 ## Dec 7c follow-up (approved Dec 7)
 - **Brake-lead scale starts at 0.85 every boot** (`LEAD_SCALE_BOOT`; was 1.0); the decel trim learns from there.
@@ -250,7 +250,7 @@ Tuning: if the kart brakes softer than the pedal asks, raise `BRAKE_LEAD_PER_G`;
 | Jan 10 | Stops from 4 and 7 mph (pedal, e-stop, lift-off); log battery current on every stop | straight, no skid |
 | Dec 13+ | Scrub pads alone at walking pace (`bench_regen_off` build, 3 mph cap) | pads stop the kart straight, no lock |
 | Feb 7 | **20 stops from 7 mph, full pedal, regen only (pads don't count), lightest and heaviest rider** (Dec 7c) | <= 12 ft each; calibrate `BRAKE_LEAD_PER_G` |
-| Before sport | Stops from 8 mph, regen only, heaviest rider (Dec 7c; was 10 mph with pads) | <= 15 ft, no skid |
+| Before sport | Stops from 7.5 mph, regen only, heaviest rider (Dec 10 late; −5 A sim: 14.6 ft) | <= 15 ft, no skid (else sport = 7 mph) |
 
 ## Predicted vs measured (Dec 7)
 Keep the first prediction and any updated one side by side; fill in "Measured" at the test date.
@@ -261,7 +261,7 @@ Keep the first prediction and any updated one side by side; fill in "Measured" a
 | Stop from 8 mph, full brake | sim (<= 10 ft target); Dec 7 sim, motors only: 14.3 ft (120 lb) / 15.9 ft (200 lb) | Feb 7 |
 | Stop from 10 mph, motors only / + pads, heaviest rider | 15.5 / 11.7 ft at 320 lb (Dec 2 sim, 0.30 g); Dec 7 sim motors only 23.5 ft (200 lb); 10 mph is no longer a target (Dec 7c) | - |
 | Stop from 7 mph, regen only, lightest / heaviest | Dec 7c sim: 10.7 / 12.1 ft (target <= 12) | Feb 7 |
-| Stop from 8 mph (sport), regen only, heaviest | Dec 7c sim: 15.2 ft (target <= 15) | before sport |
+| Stop from 7.5 mph (sport), regen only (−5 A/VESC) | Dec 10 late sim: 14.6 ft (target <= 15 ft) | Feb 7 |
 | Peak decel, lightest rider | ~0.42 g, no lock (Dec 2 sim); Dec 7 sim 0.215 g, no lock | Jan 10 |
 | Steady-turn lateral g held at full lock | Dec 7 sim: 38 % (4 mph) to 13 % (10 mph) of 0.14 g | Jan 10 |
 | Peak regen current, full brake from 8 mph | ~20-30 A (estimate) | Feb 7 (INA228) |
