@@ -126,16 +126,11 @@ Battery sense
 - +BATT -> R1 -> VBAT_SENSE; R2 VBAT_SENSE -> GND; C3 VBAT_SENSE -> GND; VBAT_SENSE -> GPIO36.
 - 43.8 V -> 2.32 V; 50 V -> 2.65 V; 30 V -> 1.59 V. Reads ~0.7 V low (D2): calibrate one scale factor against the master's bus-reply voltage.
 
-Hoverboard bus (19200 8N1, master id 0, slave id 1)
-- GPIO27 -> BUS_TX -> R3 (1k) -> HB_PA3 -> J5.3 and J6.3 (both boards' PA3 = MCU pin 13, bottom edge, 1st from left).
-- GPIO26 = BUS_RX -> J5.2 (master PA2 = MCU pin 12, left edge, 12th from top) directly.
-- BUS_RX -> D1.2 (A); D1.1 (K, band) -> S_PA2 -> J6.2 (slave PA2). Band toward the slave.
-- R4 (4.7k) BUS_RX -> +3V3 (side branch, never in series).
-- J5.1, J6.1 = GND.
-- J5.4 <-> J6.4 = net **HB_5V** (master's 5 V feeds the slave's logic; the slave has no power switch). This replaces the 5 V wire of the stock board-to-board cable. HB_5V never touches +5V or ESP_5V.
-- The board-to-board data wires are NOT reproduced: each board's PA2/PA3 goes only to the bus as listed above.
-- J5/J6 pin order = the boards' link connector, top view left to right: GND, PA2, PA3, 5V. Cable is straight-through (NOT the crossed stock cable). Continuity-check which end is pin 1.
-- Slave's reported voltage reads 4–5.5 V high; log voltage from the master only.
+VESC UART header + kill buffer (updated Dec 10, 2026 — **TODO Kevin review in KiCad**; replaces the Gen2.x hoverboard bus section with BAT43, 1 kΩ, 4.7 kΩ):
+- Primary motor controllers: 2x Flipsky 75100 VESC (ESP32 → UART → VESC 1 → CAN → VESC 2).
+- Replace the Gen2.x bus section (`J5`/`J6`, `D1` BAT43, `R3` 1 kΩ, `R4` 4.7 kΩ) with a VESC UART header (TX, RX, GND) + a **74LVC1G125** buffer in the ESP32 → VESC TX line, enable (`/OE`) driven by the kart-side XIAO.
+- Two **10 kΩ pull-ups to 3.3 V** on the 74LVC1G125 buffer output and on `/OE` (fails to "cut" on heartbeat loss → both VESCs time out and brake in a straight line).
+- (Legacy Gen2.x bus notes kept for reference only: 19200 8N1, master id 0, slave id 1, `R3` 1k, `D1` BAT43, `R4` 4.7k, `HB_5V`.)
 
 ## Sheet 2 (pedals, steering, screen, wheel controls, TF-Luna, LED strip)
 Same rules as sheet 1: label-based, short stubs, ERC 0. TBD items are marked; don't guess them.
@@ -174,12 +169,12 @@ Same rules as sheet 1: label-based, short stubs, ERC 0. TBD items are marked; do
 JP3 symbol is a local copy of Jumper_3_Bridged12 with the bridge on 2-3 (KiCad has no Bridged23); ERC warns "not found in library" for it.
 
 ### Nets (sheet 2)
-Brake input (decided Nov 30, final): **J8 is a dual build option** (drawn in `controls.kicad_sch`). Team kart = load-cell brake pedal (150 kg + HX711, below). Published plans = base brake is a second Hall thumb throttle on the left grip; load cell = optional upgrade. Throttle (J7) = Hall thumb throttle on the right grip; Hall foot throttle pedal = optional upgrade. Fail-safe: HX711 wrongly on 5 V -> 10k limits clamp current (~0.14 mA) and HX711 won't clock -> timeout -> stop; R8 fitted on a load-cell build -> DOUT high reads ~1.8 V -> timeout -> stop. Firmware flag `BRAKE_INPUT = LOADCELL | HALL` (Hall: no INPUT_PULLUP, window 0.30-2.45 V). One brake input at a time. Mechanical backup brake: NC microswitch at the END of brake-pedal travel in series with the wheel e-stop on J11.1 (GPIO34).
+Brake input (updated Dec 10, 2026): **J8 is unchanged** (dual build option in `controls.kicad_sch`). Team kart = load-cell foot brake pedal (150 kg + HX711, below). Published plans = Hall foot brake pedal on J8 (JP4 build); load cell = optional upgrade. No grip controls (thumb throttle and Hall grip brake trigger removed). Throttle (J7) = KY-035 (49E linear Hall) magnetic foot pedal, right foot. Fail-safe: HX711 wrongly on 5 V -> 10k limits clamp current (~0.14 mA) and HX711 won't clock -> timeout -> stop; R8 fitted on a load-cell build -> DOUT high reads ~1.8 V -> timeout -> stop. Firmware flag `BRAKE_INPUT = LOADCELL | HALL` (Hall: no INPUT_PULLUP, window 0.30-2.45 V). One brake input at a time. Mechanical backup brake: NC microswitch at the END of brake-pedal travel in series with the wheel e-stop on J11.1 (GPIO34).
 Open check (Dec 13 bench, load-cell build): R7 (10k) sits between the HX711 DOUT and GPIO33's internal pull-up (~45k typ., datasheet range lower). DOUT low then reads ~0.6 V at GPIO33 (typ.), vs the ESP32 V_IL max 0.825 V. Measure GPIO33 with DOUT low; if > 0.6 V, drop INPUT_PULLUP and fit an external 100k pull-up on BRK_IN instead (pull-up keeps the cut-cable -> timeout behaviour).
 
-Pedals (throttle = Hall, 5 V in, cables 30-50 cm; brake = 150 kg load cell + HX711 amplifier at 3.3 V, modded to 80 Hz, OR Hall brake trigger at 5 V):
-- J7 (throttle): 1 = +5V, 2 = GND, 3 = THR_SIG. THR_SIG -> R5 (10k) -> THR_ADC; R6 (12k) THR_ADC -> GND; C4 THR_ADC -> GND; THR_ADC -> GPIO32. No extra pull-down: the 12k bottom resistor pulls a cut signal wire to 0 V. Firmware fault window (after the divider): < 0.30 V or > 2.45 V -> stop.
-- J8 (brake dual-build): 1 = J8_V, 2 = GND, 3 = BRK_SIG, 4 = BRK_SCK (GPIO15). JP4 (J8_VCC_SEL): 1 = +3V3, 2 = J8_V, 3 = +5V (default 1-2 = 3V3 for HX711; 2-3 = 5V for Hall). BRK_SIG -> R7 (10k) -> BRK_IN -> GPIO33 (always fitted). R8 (12k) BRK_IN -> GND and C5 (100n) BRK_IN -> GND (DNP for load cell; fitted for Hall). Firmware enables INPUT_PULLUP on BRK_IN in LOADCELL mode and treats HX711 ready timeout (> 100 ms) as a brake fault -> stop.
+Pedals (throttle = KY-035 49E linear Hall foot pedal, 3.3 V in; brake = 150 kg load cell + HX711 amplifier at 3.3 V, modded to 80 Hz, OR Hall foot brake pedal at 5 V):
+- J7 (throttle — updated Dec 10, 2026, **TODO Kevin review in KiCad**): 1 = `+3V3` (not 5 V, no divider), 2 = `GND`, 3 = `THR_SIG`. **47 kΩ pull-down** + **1 kΩ + 100 nF** RC filter into `GPIO32`. Pressing raises voltage: rest ~1.65 V, full ≤ 2.25 V (mechanical stop). Firmware fault window: outside **1.35–2.60 V** -> ramped stop; 5-point calibration; two return springs.
+- J8 (brake dual-build — unchanged): 1 = J8_V, 2 = GND, 3 = BRK_SIG, 4 = BRK_SCK (GPIO15). JP4 (J8_VCC_SEL): 1 = +3V3, 2 = J8_V, 3 = +5V (default 1-2 = 3V3 for HX711; 2-3 = 5V for Hall). BRK_SIG -> R7 (10k) -> BRK_IN -> GPIO33 (always fitted). R8 (12k) BRK_IN -> GND and C5 (100n) BRK_IN -> GND (DNP for load cell; fitted for Hall). Firmware enables INPUT_PULLUP on BRK_IN in LOADCELL mode and treats HX711 ready timeout (> 100 ms) as a brake fault -> stop.
 
 Steering (AS5600 breakout on the column; cable ~30 cm, keep the 4.7k pull-ups; I2C 100 kHz)
 - J9, J14: 1 = +3V3, 2 = GND, 3 = I2C_SDA (GPIO21), 4 = I2C_SCL (GPIO22).

@@ -5,8 +5,8 @@ Two ways to build Reboot Kart. Both use the same PCB, firmware and safety rules 
 ## Base tier (cheapest)
 | System | Part |
 |---|---|
-| Throttle | Hall thumb throttle, right grip (J7) |
-| Brake | Second Hall thumb throttle as a brake trigger, left grip (J8, Hall build) + mechanical foot brake as backup |
+| Throttle | KY-035 (49E linear Hall) magnetic foot pedal, right foot (J7, 3.3 V) |
+| Brake | Hall foot brake pedal, left foot (J8, Hall build) + mechanical foot brake as backup (no grip controls) |
 | Steering | Steering wheel + AS5600 angle sensor (J9) |
 | Display | Small display or status LEDs (MSP3525 screen is optional) |
 | Obstacle sensing | None |
@@ -17,7 +17,7 @@ Two ways to build Reboot Kart. Both use the same PCB, firmware and safety rules 
 ## Upgraded tier (our team kart)
 | System | Part |
 |---|---|
-| Throttle | Hall foot throttle pedal (optional) |
+| Throttle | KY-035 (49E linear Hall) magnetic foot pedal, right foot (J7, 3.3 V) |
 | Brake | One foot pedal: 150 kg load cell + HX711 (J8, load-cell build) for proportional electronic braking, with the end of travel pulling a cable to mechanical tire scrub pads |
 | Display | MSP3525 3.5 in IPS screen (J10) |
 | Obstacle sensing | Not in the first build (J12 left empty; TF-Luna dropped to save cost) |
@@ -29,7 +29,7 @@ Any 12S LiFePO4 pack, 43.8 V full charge, with a BMS rated for the load and a fu
 ## Brake build option (same PCB, J8)
 Pick one brake input per kart. The board and the firmware build must match.
 
-| | Base: Hall brake trigger | Upgrade: load-cell pedal |
+| | Base: Hall foot brake pedal | Upgrade: load-cell pedal |
 |---|---|---|
 | JP4 shunt | 2-3 (5 V) | 1-2 (3.3 V, default) |
 | R8 12k + C5 100n | Fit both | Leave empty |

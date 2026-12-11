@@ -12,7 +12,7 @@ Source: the team's ClickUp BOM as of the Rev V blueprint (Nov 30, 2026). **All p
 | Plywood floor, seat rails + brace, battery straps | Base | $35 | $45 |
 | Casters, 5 in polyurethane, 2 | Base | $20 | $30 |
 | Steering rod + bearings, AS5600, wheel buttons and inserts, fwd/rev switch | Base | $23 | $38 |
-| Hall thumb throttle + Hall brake trigger | Base | $12 | $16 |
+| KY-035 (49E Hall) foot throttle + Hall foot brake pedal (no grip controls) | Base | $12 | $16 |
 | Kill-switch remote + buck converter | Base | $10 | $20 |
 | 30 A fuse + holder, disconnect switch, ring terminals | Base | $50 | $55 |
 | EMT bumper | Base | $5 | $10 |
@@ -39,9 +39,8 @@ The TF-Luna distance sensor (auto braking, about $25) is not in the first build.
 | Item | Estimate |
 |---|---|
 | PCB shipping | not yet priced |
+| Primary motor controllers: 2x Flipsky 75100 VESC ($65 each, replaces Gen2.x boards) | $130 |
 | Optional: LED strip set | $15 to $20 |
-| Optional: foot throttle pedal | $10 to $15 |
-| Fallback only: ZS-X11H controllers | $20 to $30 |
 
 ## Does it come in under $400?
 The base build is **$330 to $499**, so it is under $400 only at the low end. To get the high end down:
