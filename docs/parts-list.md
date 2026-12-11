@@ -9,7 +9,7 @@ Source: the team's ClickUp BOM as of the Rev V blueprint (Nov 30, 2026). **All p
 | 6061 square tube 1.5 x 1/8, two 8 ft sticks | Base | $80 | $120 |
 | Gusset and tray plate (free if shop offcuts), saddle block bar | Base | $10 | $50 |
 | Frame bolts (~70 sets), axle-block bolts and sleeves | Base | $30 | $45 |
-| Plywood floor, seat rails + brace, battery straps | Base | $35 | $45 |
+| Plywood floor, seat rails + brace, battery clamp bar + 2 heat-shrunk threaded rods (anchored into frame rails) | Base | $35 | $45 |
 | Casters, 5 in polyurethane, 2 | Base | $20 | $30 |
 | Steering rod + bearings, AS5600, wheel buttons and inserts, fwd/rev switch | Base | $23 | $38 |
 | KY-035 (49E Hall) foot throttle + Hall foot brake pedal (no grip controls) | Base | $12 | $16 |
