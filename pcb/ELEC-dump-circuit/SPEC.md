@@ -1,5 +1,7 @@
 # ELEC-dump-circuit — regen dump (brake chopper) spec
 
+> **DROPPED Dec 10, 2026:** replaced by 2x VESC 75100 (100 V parts) + ESP32 regen taper. Kept for reference.
+
 **SAFETY-CRITICAL. Design only: not built, not bench-tested. Rev B2 safety values approved by Kevin Dec 8. Rev B (Dec 8, 2026) = rev A (Dec 7, approved:
 current-sense timer, charger rule, thermal-model timer) + the fixes from the Gemini review (§13). Rev B2 (Dec 8) = second review + Kevin-approved cost cuts (§13b).**
 KiCad 10 schematic `ELEC-dump-circuit.kicad_sch` (ERC 0 errors / 0 warnings), `BOM.csv`, no PCB layout.

@@ -1,5 +1,7 @@
 # Dec 13 bench sheet (wheels up)
 
+> **Note (Dec 10, 2026):** Dec 13 bench runs on Gen2.x boards; VESC bench test follows when they arrive.
+
 **Updated Dec 8** for the Dec 7-8 firmware (limits in `esp32/controller/src/limits.h`). Collected from CLAUDE.md, [braking.md](braking.md), [steering.md](steering.md), [lights.md](lights.md). Flash on the Windows PC only (ST-Link for boards, USB for the ESP32; see [notes/flashing.md](notes/flashing.md)). Log serial at 115200 and keep it.
 
 ## Before the day

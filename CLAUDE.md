@@ -3,14 +3,14 @@
 Product name changed from ReKart to **Reboot Kart** on Dec 3, 2026 (ReKart read aloud sounded like a slur). Repo, folder and file names keep the `rekart` slug.
 
 Hoverboard-based electric go-kart: Reboot Engineering's PLTW senior capstone, **due May 1, 2027**.
-Motor boards run our fork of **Hoverboard-Firmware-Hack-Gen2.x** (UART bus mode), not ZS-X11H
-controllers. Project overview, safety rules and licenses: [README.md](README.md).
+**Primary motor controllers (Dec 10, 2026): 2x Flipsky 75100 VESC** (ESP32 → UART → VESC 1 → CAN → VESC 2). Reflashed **Hoverboard-Firmware-Hack-Gen2.x** boards are now "what we tried and learned" (still used for the Dec 13 bench until VESCs arrive); ZS-X11H fallback and the \$112 regen dump circuit are **dropped**. Controls: **KY-035 (49E linear Hall) foot throttle** (right foot, J7, 3.3 V) + **150 kg load-cell foot brake** (left foot, J8; Hall foot brake in published plans); **no grip controls**. Project overview, safety rules and licenses: [README.md](README.md).
 
-## Open items (Dec 9)
-- **Dump circuit:** Kevin to approve SPEC §10 values; cart-check BOM part numbers (KEMET C12 price + lead pitch); order by Dec 18; build v1 point-to-point by Jan 9; bench supply ≥ 25 V.
-- **Dec 11:** tire grip test (~100 lb, sideways + locked fore-aft, gym/asphalt/concrete, UHMW + rubber pad) → set brake/turn caps and mode speeds; battery arrival tests (both packs); gussets to waterjet.
-- **Dec 13:** flash wheels-up (Eventek 28 V); check BUS_KMH_SIGN_L/R and AS5600 AGC; read the motor-board MOSFET part numbers (must exceed ~47 V); log heatsink temps.
-- **Jan 9:** wheels-up fault injection + unmanned sandbag runs before any rider.
+## Open items (Dec 10)
+- **Bioenno call:** BMS charge-current limit, terminal stud size, overvoltage cutoff behavior.
+- **Orders & budget:** budget sheet re-tally before buying metal (Nabeel); order 2x Flipsky 75100 VESCs; HX711 RATE pin check before Dec 13.
+- **Dec 11:** tire grip test (~100 lb, sideways + locked fore-aft, gym/asphalt/concrete) → set brake/turn caps and mode speeds; battery arrival tests (both packs); tube + plate from Metal Supermarkets (Villa Park, IL); gussets to school waterjet by Dec 15 (else SendCutSend).
+- **Dec 13:** bench wheels-up on Gen2.x boards (VESC bench follows when they arrive); check AS5600 AGC, HX711 RATE pin, and control-board checks.
+- **Jan 9–10:** wheels-up fault injection + unmanned sandbag runs before any rider; luggage-scale scrub-pad pull test (~0.13 g).
 
 ## Latest changes (Dec 7, grip-limited braking/steering): read first
 Approved by Kevin Dec 7. **All limits in `esp32/controller/src/limits.h`** (units in names, static_assert ceilings); logic in `control.cpp` (pure C++, shared with host tests + sim). Details, sim and the full old -> new table: [docs/braking.md](docs/braking.md#approved-limits-dec-7). Supersedes the Dec 2 braking/steering numbers below.

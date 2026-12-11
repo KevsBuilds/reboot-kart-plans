@@ -1,8 +1,8 @@
-# Braking (Dec 2, 2026; limits approved Dec 7)
+# Braking (Dec 2, 2026; limits approved Dec 7; updated Dec 10)
 
 Numbers below are design estimates from a host simulation, not measurements. **All limits are in `esp32/controller/src/limits.h`** (one header, units in the names); geometry and calibration in `params.h`; the logic in `control.cpp`. Host tests + sim: `make -C esp32/controller/host` (compile only, no hardware).
 
-**Status (Dec 7):** battery current sensor added (INA228 + 50 A shunt, see `pcb/ELEC-control-board/SPEC.md`); no braking constants change. **Regen current cap: none for now.** The INA228 measures peak regen current first; cap only if Bioenno's limit (call pending) is lower than the measured peak.
+**Status (Dec 10, 2026):** primary controllers switched to **2x Flipsky 75100 VESC** (dump circuit dropped). **⚠️ Battery regen cap: −8 A per VESC** until Bioenno confirms the BMS charge limit. **⚠️ Charging stops at 41.0 V under charge** (~90 %, estimate; was ~41.4 V). **⚠️ ESP32 regen taper: full regen at 41.6 V → 0 A at 42.8 V.** **⚠️ Arming blocked above 41.8 V** (was 40.8 V). **⚠️ End-of-pedal-travel regen = brake cap − 0.13 g + scrub pads** (no stacking). **⚠️ Contactor opens 4.5 s after heartbeat loss** (runaway fast-open at 0.5 s stays). Throttle-lift regen (`0.10 g`) counts inside the brake/turn friction ellipse.
 
 ## Approved limits (Dec 7)
 Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed values marked **(proposed)** are Claude's picks inside the brief; check them.
@@ -15,7 +15,7 @@ Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed v
 | `BENCH_REGEN_OFF` | none | **0 (flag)**, approved Dec 7 (7c) | bench env only, 3 mph cap; refused in ride builds |
 | `BRAKE_PEDAL_MIN_G` | 0.08 (`BRAKE_MIN_G`) | **0.10**, approved Dec 7 (7b) | a light press is never weaker than lift-off (static_assert) |
 | `FAULT_DECEL_G` | 0.30 | **0.18**, approved Dec 7 | every hard fault + kill switch / e-stop; always ramped |
-| `LIFT_DECEL_G` | 0.10 | 0.10, approved Dec 7 | throttle lift, overspeed governor |
+| `LIFT_DECEL_G` | 0.10 | 0.10, approved Dec 7 (Dec 10: counts inside friction ellipse) | throttle lift, overspeed governor |
 | `LOWBATT_STOP_DECEL_G` | 0.10 (used lift) | 0.10, approved Dec 7 | battery stop |
 | `REBOOT_STOP_DECEL_G` | none | **0.10**, approved Dec 7 | ESP32 rebooted while rolling |
 | `BRAKE_CAP_G` | none | **0.18**, approved Dec 7 | runtime cap; brake axis of the ellipse |
@@ -28,9 +28,9 @@ Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed v
 | `KAPPA_SLEW_PER_M_PER_S` | `STEER_LIMIT_TAU_S` 0.25 / `STEER_FAULT_SLEW_S` 0.3 | **0.9 (proposed)** | lock-to-lock 0.967 1/m -> 1.07 s (>= 1.0 s at walking pace) |
 | `CURV_V_FLOOR_MPS` | `V2_FLOOR` 0.25 (m/s)^2 = 0.5 m/s | **1.0**, approved Dec 7 | |
 | `VIRTUAL_LOCK_DEG` | 30 | 30 (kept) | |
-| `VBAT_REGEN_SOFT_V` / `HARD_V` / `REGEN_SOFT_FLOOR` | 42.0 / 44.5 / 0.5 | **removed**, approved Dec 7 | no braking softening |
+| `VBAT_REGEN_TAPER` | 42.0 / 44.5 / 0.5 | **41.6 V (full) → 42.8 V (0 A)**, Dec 10 | ESP32 regen taper (replaces old softening) |
 | `VBAT_SPORT_LOCK_V` | 42.0 (shared soft-V) | 42.0 (kept) | sport locked out above |
-| `VBAT_ARM_MAX_V` | none | **40.8**, approved Dec 7 | 1 s resting average, wheels stopped, before every arm -> "PACK TOO FULL" |
+| `VBAT_ARM_MAX_V` | 40.8 (Dec 7) | **41.8 V**, Dec 10 | arming blocked above 41.8 V ("PACK TOO FULL"); charge stop 41.0 V under charge |
 | `VBAT_WARN_V` / `LIMP_V` / `STOP_V` | 37.2 / 36.0 / 34.8, instant | same, **debounced 1.5 s** (set and clear), approved Dec 7 | |
 | `VBAT_PEAK_FLAG_V` | 46.0 (`VBAT_OV_FLAG_V`) | **43.5**, approved Dec 7 | dump circuit on point |
 | `YAW_MISMATCH_RAD_S` / `FRAC` / `MS` | none | **0.35 rad/s + 50 % of target, > 0.25 s, above 1 m/s (proposed)** | conservative start; tighten after Jan 10 logs |
@@ -51,7 +51,7 @@ Approved by Kevin Dec 7, 2026. Code: `esp32/controller/src/limits.h`. Proposed v
 ### What changed in the code (Dec 7)
 - **Speed profile.** Every command is a jerk-limited speed profile (m/s) converted to bus units at the master's voltage. A slow-down starts from the measured wheel speed and drops drive torque at once; braking holds the command `lead` below the **profile** (not the measured wheel), so a wrong lead or a lighter/heavier rider changes the lag, not the long-run decel rate. Braking current is capped at the 0.30 g ceiling's lead if a wheel runs ahead of the profile, and the command never goes above the profile while braking.
 - **Brake overrides throttle in one place:** `throttleTargetMps()` is the only source of a non-zero speed target and returns 0 when brake > 5 % (unit-tested).
-- **Friction ellipse:** lateral cap = 0.14 x sqrt(1 - (decel/0.18)^2) whenever the profile is slowing down; braking wins, curvature drops at the slew limit. A hard-fault stop slews curvature to straight.
+- **Friction ellipse:** lateral cap = 0.14 x sqrt(1 - (decel/0.18)^2) whenever the profile is slowing down (including throttle-lift regen 0.10 g); braking wins, curvature drops at the slew limit. A hard-fault stop slews curvature to straight. End-of-pedal-travel regen = brake cap − 0.13 g + scrub pads so total braking stays at the brake cap (no stacking).
 - **Yaw hold while braking** may only raise one side's command (less braking on the side the kart pulls toward), at most that side's whole lead.
 - **Faults.** Gyro yaw mismatch -> hard fault. AS5600 STATUS (MD/ML/MH) and AGC every 10 ms. Motor-board fault (one board silent > 300 ms, or left/right mismatch) -> `wState` Disable (bit 64) to **both** boards = the boards' own soft brake, the same thing a board does on a bus timeout, so both sides behave alike even if one no longer hears the ESP32; latched until the 3 s mode-button hold.
 - **ESP32 reboot.** Disable frames until both boards answer (a board only replies to a frame); if > 0.5 mph, a 0.10 g stop in the direction both replies agree on (if they disagree: boards stay disabled, manual reset); stays stopped until speed 0 and throttle 0. `esp_reset_reason()` logged every boot; watchdog/panic -> manual reset. `enableLoopWDT()` added (5 s).
@@ -80,7 +80,7 @@ Not changed: timers fire one 50 ms tick after the limit (matches "for > X ms"); 
 Sim effect ([`sim-results-dec8.md`](../esp32/controller/host/sim-results-dec8.md)): regen-only stops unchanged (200 lb still 12.1 ft from 7 mph, 15.2 ft from 8 mph: the open issue stands); pad stops 0.1-0.8 ft shorter because regen now keeps working with the pads (e.g. mu 0.45, 200 lb, 10 mph, pads mu 0.5: 14.8 -> 13.9 ft).
 
 ## Measured geometry (Fusion, Dec 8)
-Kart Assembly with a 150 lb rider body: **CG 15.84 in ahead of the rear axle centre, 13.2 in above it; axle 3.23 in above the ground -> CG height 16.43 in.** Wheelbase (caster pivot to rear axle) 47 in. So **rear static share 66.3 %** (was assumed 65 %) and **h/L 0.350** (was 12.4/48 = 0.258; the CG is 4 in higher than assumed). A uniform rider block probably puts the rider CG slightly high (a seated person is ~9-10 in above the seat), so h may really be ~15 in. Sim updated (`host/sim.cpp` GEO_*); full tables: [`sim-results-dec8-geometry.md`](../esp32/controller/host/sim-results-dec8-geometry.md).
+Kart Assembly with a 150 lb rider body: **CG 15.84 in ahead of the rear axle centre, 13.2 in above it; axle 3.23 in above the ground -> CG height 16.43 in.** Wheelbase (caster pivot to rear axle) 47 in. So **rear static share 66.3 %** (was assumed 65 %) and **h/L 0.350** (was CG height ÷ wheelbase from KART-MASTER (Dec 20; 0.258 is the placeholder); the CG is 4 in higher than assumed). A uniform rider block probably puts the rider CG slightly high (a seated person is ~9-10 in above the seat), so h may really be ~15 in. Sim updated (`host/sim.cpp` GEO_*); full tables: [`sim-results-dec8-geometry.md`](../esp32/controller/host/sim-results-dec8-geometry.md).
 
 **Grip-rule cap with the measured geometry: cap = 0.85 x 0.663 mu / (1 + 0.350 mu)**, ceiling 0.30 g:
 
@@ -104,7 +104,7 @@ Open issue: at the 0.18 g cap the 200 lb rider stops in 12.1 ft from 7 mph (targ
 | (e) tracking term only after 300 ms | 11.6-12.0 | 14.6-14.9 | **0.205-0.232 g** | 93-100 % | worse |
 | (d) cap 0.19 g (what-if) | 11.7 / 11.7 | 14.7 / 14.7 | 0.197 g (limit 0.1995) | 92-93 %, no lock | meets all, 0.3 ft margin |
 
-**Decision (Claude, delegated by Kevin, Dec 8): keep `BRAKE_CAP_G` 0.18 g; no code change.** Only (d) meets everything, but it breaks the approved grip rule: cap = 0.85 x 0.65 mu / (1 + 0.258 mu) gives 0.177 g at mu 0.35 (where 0.18 came from); 0.19 g needs **mu >= 0.38** (0.37 -> 0.188, 0.38 -> 0.193, 0.40 -> 0.203 g). Raising it before the floor is measured trades 0.3 ft for slip margin on a slick floor, and a rear skid with front casters can become a spin. The 0.1-0.2 ft miss is inside sim error.
+**Decision (Claude, delegated by Kevin, Dec 8): keep `BRAKE_CAP_G` 0.18 g; no code change.** Only (d) meets everything, but it breaks the approved grip rule: cap = 0.85 x 0.65 mu / (1 + (CG height ÷ wheelbase from KART-MASTER (Dec 20; 0.258 is the placeholder)) mu) gives 0.177 g at mu 0.35 (where 0.18 came from); 0.19 g needs **mu >= 0.38** (0.37 -> 0.188, 0.38 -> 0.193, 0.40 -> 0.203 g). Raising it before the floor is measured trades 0.3 ft for slip margin on a slick floor, and a rear skid with front casters can become a spin. The 0.1-0.2 ft miss is inside sim error.
 
 **Rule from here:** after the grip test, set `BRAKE_CAP_G` (and `BRAKE_PEDAL_MAX_G`, `FAULT_DECEL_G` with it) = min(formula(measured mu), 0.30 ceiling), using the measured-geometry formula above. If mu >= 0.382 the cap comes out >= 0.19 g, which clears both targets for 200 lb in the sim. Feb 7 measured stops decide either way; if the heaviest rider misses with mu < 0.38, the options are fewer than 8 mph in sport, or revisit the targets, not a cap above the grip rule.
 
@@ -170,7 +170,7 @@ Achieved / commanded yaw rate (last 1 s) and peak rear-tire grip use:
 
 Closed loop gets 68-95 % of the commanded turn (open loop 11-38 %). Once the turn is actually held, the yaw balance makes the 0.14 g turn cap reach the grip limit at mu 0.35 (as the analytic table predicted: 101 % inner tire). Keep `YAW_CLOSED_LOOP` off until it is tuned on the kart (Jan 10 at 4 mph first) and the turn cap is checked against the measured mu.
 
-### Grip-test scenario (sim): brake cap = 0.85 x 0.65 mu / (1 + 0.258 mu)
+### Grip-test scenario (sim): brake cap = 0.85 x 0.65 mu / (1 + (CG height ÷ wheelbase from KART-MASTER (Dec 20; 0.258 is the placeholder)) mu)
 Full pedal, first stop after boot, tire mu = the scenario mu. Pads: at end of pedal travel, 60 lb/side spring, engage over 0.1 s, pad force never above that tire's grip. Stop ft; **bold = <= 10 ft**, plain = <= 15 ft, x = misses 15 ft. "slide" = a rear tire hit 100 % of its grip (no wheel locked in any case).
 
 | mu (cap) | Rider | From | No pads | Pads mu 0.15 | Pads mu 0.5 |
@@ -224,7 +224,7 @@ The Gyroor boards have no current limit and only a ~64 ms input filter. Setting 
 - **Lift-off** (throttle released or reduced, overspeed governor): 0.10 g. Low-battery stop and reboot-while-rolling stop: 0.10 g.
 - **Faults** (kill switch / e-stop, end-of-travel switch, throttle/brake fault, AS5600, gyro yaw mismatch): ramped stop at **0.18 g** (Dec 7; was 0.30), never an instant 0. Re-arm: stopped + throttle released. Motor-board fault: Disable to both boards, manual reset.
 - **Feedforward.** While slowing, the command is held `lead` below the speed profile (Dec 7: profile, not measured wheel), so braking current builds now. The profile starts from the measured wheel speed.
-- **~~Softening above 42 V~~ removed Dec 7.** Instead arming is blocked above 40.8 V resting ("PACK TOO FULL"). Sport mode is locked out above 42 V (cap 7). Peak voltage is logged as `pk=`, flagged above 43.5 V (was 46).
+- **Regen taper & voltage limits (Dec 10):** charging stops at **41.0 V** under charge (~90 %, estimate). ESP32 regen tapers from full regen at **41.6 V** to **0 A** at **42.8 V** (replaces old softening above 42 V). Arming is blocked above **41.8 V** ("PACK TOO FULL"). Battery regen is capped at **−8 A per VESC** until Bioenno confirms the BMS charge limit. Contactor opens **4.5 s** after heartbeat loss (runaway fast-open at 0.5 s stays). Sport mode is locked out above 42 V (cap 7). Peak voltage is logged as `pk=`, flagged above 43.5 V (was 46).
 - **Scrub pads.** The last part of the pedal travel pulls a cable to mechanical tire pads, about +0.13 g, spring-limited so they can't lock the wheels. With 0.18 g electronic, 0.31 g total; the Dec 7 sim does not model the pads.
 - **No power = no electronic braking.** Board bus timeout is 200 ms (was 500; 4 missed 50 ms frames), then a soft brake (tau ~1 s); if the ESP32 dies the boards start braking ~0.3 s sooner than before (~3-4 ft less at 10 mph, estimate). The scrub pads are the only brake with no power.
 
@@ -234,7 +234,7 @@ The Gyroor boards have no current limit and only a ~64 ms input filter. Setting 
 | `LIFT_DECEL_G` | 0.10 | lift-off, governor, low battery |
 | `BRAKE_MIN_G` / `BRAKE_MAX_G` | 0.08 / 0.30 | pedal range |
 | `FAULT_DECEL_G` | 0.30 | all hard faults |
-| `VBAT_REGEN_SOFT_V` / `HARD_V` | 42.0 / 44.5 | softening window |
+| `VBAT_REGEN_TAPER` | 41.6 V → 42.8 V (0 A) | ESP32 regen taper (Dec 10) |
 | `REGEN_SOFT_FLOOR` | 0.5 | minimum fraction of requested braking |
 | `VBAT_OV_FLAG_V` | 46.0 | log flag |
 | `VBAT_DEFAULT_V` | 41.4 | used for the first 10 s / bad reading |
