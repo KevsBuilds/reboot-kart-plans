@@ -5,12 +5,13 @@ Product name changed from ReKart to **Reboot Kart** on Dec 3, 2026 (ReKart read 
 Hoverboard-based electric go-kart: Reboot Engineering's PLTW senior capstone, **due May 1, 2027**.
 **Primary motor controllers (Dec 10, 2026): 2x Flipsky 75100 VESC** (ESP32 → UART → VESC 1 → CAN → VESC 2). Reflashed **Hoverboard-Firmware-Hack-Gen2.x** boards are now "what we tried and learned" (still used for the Dec 13 bench until VESCs arrive); ZS-X11H fallback and the \$112 regen dump circuit are **dropped**. Controls: **KY-035 (49E linear Hall) foot throttle** (right foot, J7, 3.3 V) + **150 kg load-cell foot brake** (left foot, J8; Hall foot brake in published plans); **no grip controls**. Project overview, safety rules and licenses: [README.md](README.md).
 
-## Open items (Dec 10)
-- **Bioenno call:** BMS charge-current limit, terminal stud size, overvoltage cutoff behavior.
+## Open items (Dec 10 — late)
+- **Battery & regen:** Pack A = kart, Pack B = spare (Showcase day 2, bench; 19.6 × 6.8 × 9.6 in, 41.9 lb). Bioenno call skipped; Battery Current Max Regen fixed at **−5 A per VESC** (10 A pack; no cutout testing). Modes **4 / 7 / 7.5 mph** (10 mph tier dropped).
 - **Orders & budget:** budget sheet re-tally before buying metal (Nabeel); order 2x Flipsky 75100 VESCs; HX711 RATE pin check before Dec 13.
-- **Dec 11:** tire grip test (~100 lb, sideways + locked fore-aft, gym/asphalt/concrete) → set brake/turn caps and mode speeds; battery arrival tests (both packs); tube + plate from Metal Supermarkets (Villa Park, IL); gussets to school waterjet by Dec 15 (else SendCutSend).
+- **Dec 11:** Pack B arrival checks at home (no connection to boards until MRBF fuse is in); tube + plate from Metal Supermarkets (Villa Park, IL); gussets to school waterjet by Dec 15 (else SendCutSend).
 - **Dec 13:** bench wheels-up on Gen2.x boards (VESC bench follows when they arrive); check AS5600 AGC, HX711 RATE pin, and control-board checks.
-- **Jan 9–10:** wheels-up fault injection + unmanned sandbag runs before any rider; luggage-scale scrub-pad pull test (~0.13 g).
+- **Jan 10:** ramped-brake grip test (raise brake cap > 0.18 g only if μ ≥ 0.42 over 3 runs); pad-only stops from 7 mph dry and dusty (≤ 22 ft dusty, < 15° drift); steady circle 5–7 mph (no axle slip, yaw error < 0.15 rad/s); regen ladder 4–7 mph confirming total battery regen ≤ 10 A; reverse pad stomp at 3 mph; log real Kt, lag, and regen fade point.
+- **Feb 7:** sport 7.5 mph stops ≤ 15 ft (else sport = 7 mph); caster speed ladder to 7.5 mph with no shimmy; asphalt μ.
 
 ## Latest changes (Dec 7, grip-limited braking/steering): read first
 Approved by Kevin Dec 7. **All limits in `esp32/controller/src/limits.h`** (units in names, static_assert ceilings); logic in `control.cpp` (pure C++, shared with host tests + sim). Details, sim and the full old -> new table: [docs/braking.md](docs/braking.md#approved-limits-dec-7). Supersedes the Dec 2 braking/steering numbers below.
