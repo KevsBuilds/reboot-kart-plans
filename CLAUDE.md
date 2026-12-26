@@ -98,6 +98,7 @@ Decided in the Claude project chat on Nov 30, 2026. Anything older that disagree
 - **Claude** runs `pcb/check.sh`, reads the reports, and proposes fixes (by ref + pin, against SPEC.md).
 - Edit a `.kicad_sch` only when Kevin asks: one change at a time, KiCad closed on that file,
   then re-run `pcb/check.sh` and report. Board-specific rules are in that board's CLAUDE.md.
+- Do what's asked. If you notice other work worth doing, list it at the end and leave it alone — no drive-by changes to this safety-critical repo.
 
 ## Firmware
 - Claude edits and compiles on the OptiPlex.
