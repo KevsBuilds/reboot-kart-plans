@@ -14,6 +14,7 @@ Hoverboard-based electric go-kart: Reboot Engineering's PLTW senior capstone, **
 - **Feb 7:** sport 7.5 mph stops ≤ 15 ft (else sport = 7 mph); caster speed ladder to 7.5 mph with no shimmy; asphalt μ.
 
 ## Latest changes (Dec 7, grip-limited braking/steering): read first
+**Docs and code differ:** the Dec 10 docs say sport 7.5 mph, beginner accel 0.10 g (0.08 below 1.5 mph), brake jerk 2.5 g/s and a regen taper from 41.6 to 42.8 V. The code still has the Dec 7 values below and no taper.
 Approved by Kevin Dec 7. **All limits in `esp32/controller/src/limits.h`** (units in names, static_assert ceilings); logic in `control.cpp` (pure C++, shared with host tests + sim). Details, sim and the full old -> new table: [docs/braking.md](docs/braking.md#approved-limits-dec-7). Supersedes the Dec 2 braking/steering numbers below.
 
 | Limit | Old -> new (approved Dec 7) |
@@ -112,6 +113,8 @@ Never change any of these without flagging it clearly and waiting for Kevin's OK
 - motor current limits, speed caps, ramp/brake behavior
 - battery / BMS values (cell count, voltage thresholds, low-battery limits, fuse ratings)
 - kill-switch logic or timeouts, failsafes, link-loss handling, throttle/brake interlocks
+
+The main limits have `static_assert` locks in `limits.h`, `params.h` and `config.h`. If a lock fails the build, stop and ask; change the value and its lock together only after Kevin's OK.
 
 ## Git
 - Small commits with clear messages; author = Kevin's GitHub noreply email (global git config).

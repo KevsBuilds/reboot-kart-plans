@@ -2,7 +2,7 @@
 // Motion limits for the Reboot Kart controller: ONE header, units in every name.
 // Approved Dec 7, 2026 (docs/braking.md "Approved limits (Dec 7)"). Pure C++: no Arduino, so the
 // host tests and the kart sim (esp32/controller/host/) compile the same numbers as the firmware.
-// Every value is an estimate until the Jan 10 / Feb 7 runs. Change a number here, nowhere else.
+// Every value is an estimate until the Jan 10 / Feb 7 runs. Change a number here and in its lock at the end of this file.
 
 #include <stdint.h>
 
@@ -25,7 +25,7 @@ static constexpr float REBOOT_STOP_DECEL_G  = 0.10f;  // ESP32 rebooted while ro
 // ---- Acceleration and jerk ----
 static constexpr float ACCEL_BEGINNER_G = 0.15f;  // 4 mph mode
 static constexpr float ACCEL_NORMAL_G   = 0.15f;  // 7 mph mode
-static constexpr float ACCEL_SPORT_G    = 0.20f;  // 10 mph mode
+static constexpr float ACCEL_SPORT_G    = 0.20f;  // sport mode
 static constexpr float JERK_DRIVE_G_PER_S = 0.50f;  // acceleration, throttle lift, governor, reboot-while-rolling stop
 static constexpr float JERK_BRAKE_G_PER_S = 1.50f;  // brake pedal, kill switch / faults, low-battery stop (Dec 7b)
 
@@ -122,3 +122,19 @@ static_assert(ACCEL_BEGINNER_G <= BRAKE_CAP_CEILING_G && ACCEL_NORMAL_G <= BRAKE
               ACCEL_SPORT_G <= BRAKE_CAP_CEILING_G, "accel above ceiling");
 static_assert(VBAT_STOP_V < VBAT_LIMP_V && VBAT_LIMP_V < VBAT_WARN_V && VBAT_WARN_V < VBAT_ARM_MAX_V, "battery levels");
 static_assert(KAPPA_SLEW_PER_M_PER_S > 0.0f && KAPPA_SLEW_PER_M_PER_S <= 0.967f, "lock-to-lock must take >= 1.0 s");
+
+// ---- Locks on the current values (not proof of approval) ----
+// If one fails, don't revert or edit it just to pass: ask Kevin, then change the value and its lock together.
+static_assert(BRAKE_CAP_CEILING_G == 0.30f && TURN_CAP_CEILING_G == 0.18f, "locked: hard ceilings");
+static_assert(BRAKE_CAP_G == 0.18f && TURN_CAP_G == 0.14f, "locked: brake and turn caps");
+static_assert(BRAKE_PEDAL_MIN_G == 0.10f && BRAKE_PEDAL_MAX_G == 0.18f, "locked: pedal braking");
+static_assert(FAULT_DECEL_G == 0.18f, "locked: fault and kill-switch stop");
+static_assert(LIFT_DECEL_G == 0.10f && LOWBATT_STOP_DECEL_G == 0.10f && REBOOT_STOP_DECEL_G == 0.10f, "locked: gentle stops");
+static_assert(ACCEL_BEGINNER_G == 0.15f, "locked: beginner acceleration (Dec 10 docs: 0.10, and 0.08 below 1.5 mph; not in this code yet)");
+static_assert(ACCEL_NORMAL_G == 0.15f && ACCEL_SPORT_G == 0.20f, "locked: acceleration");
+static_assert(JERK_DRIVE_G_PER_S == 0.50f, "locked: drive jerk");
+static_assert(JERK_BRAKE_G_PER_S == 1.50f, "locked: brake jerk (Dec 10 docs: 2.5; not in this code yet)");
+static_assert(VBAT_ARM_MAX_V == 40.8f && VBAT_SPORT_LOCK_V == 42.0f && VBAT_WARN_V == 37.2f && VBAT_LIMP_V == 36.0f &&
+              VBAT_STOP_V == 34.8f, "locked: battery levels");
+static_assert(VBAT_DEBOUNCE_MS == 1500 && LOOP_WDT_TIMEOUT_MS == 1000 && MANUAL_RESET_HOLD_MS == 3000, "locked: debounce, watchdog, manual reset");
+static_assert(AS5600_AGC_FAULT_MS == 60 && AS5600_STATUS_BAD_READS == 2, "locked: steering sensor faults");

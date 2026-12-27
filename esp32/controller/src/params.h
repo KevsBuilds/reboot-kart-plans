@@ -37,13 +37,15 @@ static constexpr uint8_t MODE_SPORT      = 2;
 static constexpr float SPEED_CAP_MPH     = 10.0f;  // ceiling: no mode cap, runtime or compile-time, above this
 static_assert(SPEED_MODES_MPH[0] <= SPEED_MODES_MPH[1] && SPEED_MODES_MPH[1] <= SPEED_MODES_MPH[2] &&
               SPEED_MODES_MPH[2] <= SPEED_CAP_MPH, "speed modes must rise and stay under the ceiling");
-static_assert(SPEED_MODES_MPH[MODE_SPORT] == 8.0f, "sport is 8 mph (approved Dec 7)");
+static_assert(SPEED_MODES_MPH[0] == 4.0f && SPEED_MODES_MPH[1] == 7.0f && SPEED_CAP_MPH == 10.0f, "locked: speed modes and ceiling");
+static_assert(SPEED_MODES_MPH[MODE_SPORT] == 8.0f, "locked: sport speed (Dec 10 docs: 7.5; not in this code yet)");
 
 // ---- Hoverboard bus ----
 static constexpr uint8_t ID_LEFT          = 0;      // Gyroor master
 static constexpr uint8_t ID_RIGHT         = 1;      // Gyroor slave
 static constexpr uint32_t FRAME_MS        = 25;     // alternate wheels -> 50 ms per board
 static constexpr uint32_t LINK_TIMEOUT_MS = 300;    // no reply from one board -> motor-board fault
+static_assert(LINK_TIMEOUT_MS == 300, "locked: lost-link timeout");
 static constexpr int16_t BUS_MAX_SPEED    = 1000;   // Gen2.x full scale
 static constexpr uint8_t WSTATE_DISABLE   = 64;     // board firmware: input 0, filter-14 soft brake, then PWM off
 // Sign of the bus-reply km/h for forward travel (right motor is mirror-mounted). BENCH CHECK Dec 13:

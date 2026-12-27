@@ -34,6 +34,7 @@ static const float THR_ACTIVE_MAX_V  = 2.20f;
 
 // ---- Brake ----
 static const uint32_t HX711_TIMEOUT_MS    = 100;
+static_assert(HX711_TIMEOUT_MS == 100, "locked: sensor timeout");
 static const uint32_t HX711_EXPECT_MS     = 20;      // 80 Hz RATE mod -> 12.5 ms; warn at boot if slower than this
 static const int32_t  HX711_FULL_SCALE    = 200000;  // placeholder until Dec 13 bench cal
 static const uint32_t HX711_TARE_MS       = 500;     // zero = average over this window at power-up (Dec 8; was 1 sample)
@@ -50,6 +51,7 @@ static const uint32_t I2C_POLL_MS     = 10;      // AS5600 + MPU6050 read period
 static const uint16_t STEER_CENTER_RAW = 2048;   // PLACEHOLDER: AS5600 raw angle with the wheel straight (Dec 13 bench)
 static const float STEER_DIR          = 1.0f;    // + wheel angle must = turn left (right wheel faster); flip on the bench
 static const uint32_t STEER_TIMEOUT_MS = 100;    // no good AS5600 read -> steering fault (ramped stop)
+static_assert(STEER_TIMEOUT_MS == 100, "locked: sensor timeout");
 static const uint8_t AS5600_AGC_MAX   = 128;     // 3.3 V supply: AGC range 0..128 (255 in 5 V mode); 0 or max = at limit
 static const float GYRO_SIGN          = 1.0f;    // + = counter-clockwise from above (chip flat, face up); bench check
 static const float GYRO_CAL_SPREAD_DPS = 2.0f;   // bias window restarts if the kart is bumped
