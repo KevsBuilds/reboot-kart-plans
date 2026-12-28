@@ -29,8 +29,8 @@
 #endif
 static constexpr float BENCH_SPEED_CAP_MPH = 3.0f;  // walking pace, every mode, bench builds only
 
-// ---- Speed modes (Dec 7c: sport 8 (was 10); SPEED_CAP_MPH 10 stays as the hard ceiling; gym max 7) ----
-static constexpr float SPEED_MODES_MPH[] = { 4.0f, 7.0f, 8.0f };
+// ---- Speed modes (Dec 10: sport 7.5 (was 8); SPEED_CAP_MPH 10 stays as the hard ceiling; gym max 7) ----
+static constexpr float SPEED_MODES_MPH[] = { 4.0f, 7.0f, 7.5f };
 static constexpr float MODE_ACCEL_G[]    = { ACCEL_BEGINNER_G, ACCEL_NORMAL_G, ACCEL_SPORT_G };
 static constexpr uint8_t NUM_SPEED_MODES = 3;
 static constexpr uint8_t MODE_SPORT      = 2;
@@ -38,7 +38,7 @@ static constexpr float SPEED_CAP_MPH     = 10.0f;  // ceiling: no mode cap, runt
 static_assert(SPEED_MODES_MPH[0] <= SPEED_MODES_MPH[1] && SPEED_MODES_MPH[1] <= SPEED_MODES_MPH[2] &&
               SPEED_MODES_MPH[2] <= SPEED_CAP_MPH, "speed modes must rise and stay under the ceiling");
 static_assert(SPEED_MODES_MPH[0] == 4.0f && SPEED_MODES_MPH[1] == 7.0f && SPEED_CAP_MPH == 10.0f, "locked: speed modes and ceiling");
-static_assert(SPEED_MODES_MPH[MODE_SPORT] == 8.0f, "locked: sport speed (Dec 10 docs: 7.5; not in this code yet)");
+static_assert(SPEED_MODES_MPH[MODE_SPORT] == 7.5f, "locked: sport speed (Dec 10)");
 
 // ---- Hoverboard bus ----
 static constexpr uint8_t ID_LEFT          = 0;      // Gyroor master

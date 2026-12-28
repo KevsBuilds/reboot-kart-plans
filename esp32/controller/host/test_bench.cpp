@@ -45,7 +45,7 @@ int main() {
     CtrlState s;
     controlInit(s, false);
     for (int m = 0; m < NUM_SPEED_MODES; m++) CHECK(s.modeCapMph[m] <= BENCH_SPEED_CAP_MPH);
-    controlSetModeCap(s, MODE_SPORT, 8.0f);
+    controlSetModeCap(s, MODE_SPORT, SPEED_MODES_MPH[MODE_SPORT]);
     CHECK(s.modeCapMph[MODE_SPORT] == BENCH_SPEED_CAP_MPH);
   }
   float upm = unitsPerMps(40.0f);

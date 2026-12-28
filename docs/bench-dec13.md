@@ -22,7 +22,7 @@
 | 8 | Hall brake build (`-e hall`): cut signal wire | window stop |
 | 9 | End-of-travel NC switch opens GPIO34 | e-stop ramp |
 | 10 | Bus cable unplug (one board) while driving | `BOARD FAULT: hold mode 3 s`, ` DISABLE` on the status line, both boards soft-brake; no re-arm until mode held 3 s while stopped |
-| 11 | Mode button | `BEG 4` -> `NORM 7` -> `SPORT 8` -> `BEG 4`; sport skipped when master reads > 42 V |
+| 11 | Mode button | `BEG 4` -> `NORM 7` -> `SPORT 7.5` -> `BEG 4`; sport skipped when master reads > 42 V |
 | 12 | Steering: `STEER_CENTER_RAW`, sign, mix sign, AS5600 unplug = ramped stop, kappa eases to 0 | see steering.md bench steps |
 | 13 | Gyro sign; unplug MPU6050 = open loop, keeps driving | `gyro=0` |
 | 14 | Lights: tail on; pedal = full red, back to tail after >= 0.3 s; lift stays tail; e-stop = 4 Hz flash then ~1 Hz pulse; reverse = 2 white; measure `show()` time | see lights.md |
