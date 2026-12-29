@@ -102,7 +102,8 @@ Decided in the Claude project chat on Nov 30, 2026. Anything older that disagree
 - Do what's asked. If you notice other work worth doing, list it at the end and leave it alone — no drive-by changes to this safety-critical repo.
 
 ## Firmware
-- Claude edits and compiles on the OptiPlex.
+- Claude edits and compiles on the OptiPlex, or on the Windows PC in `C:\dev\agents\`
+  (never in Kevin's copies in `C:\dev\`).
 - Flashing (ST-Link on the hoverboard boards, USB upload to the ESP32) and bench tests happen
   only on Kevin's Windows PC. **Never attempt to flash or upload** (`pio run -t upload`, `st-flash`,
   OpenOCD, etc.), even if a README shows the command.
