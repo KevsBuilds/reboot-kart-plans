@@ -229,12 +229,14 @@ The Gyroor boards have no current limit and only a ~64 ms input filter. Setting 
 - **No power = no electronic braking.** Board bus timeout is 200 ms (was 500; 4 missed 50 ms frames), then a soft brake (tau ~1 s); if the ESP32 dies the boards start braking ~0.3 s sooner than before (~3-4 ft less at 10 mph, estimate). The scrub pads are the only brake with no power.
 
 ## Scrub pad rules (Dec 28)
-Decided by Claude, delegated by Kevin, after opinions from Codex and Gemini. **Design targets: not in the code, not simulated, not on the board.** The firmware diff still needs Kevin's OK. **Pads stay off the ground until the checks below pass.**
+Decided by Claude, delegated by Kevin, after opinions from Codex and Gemini. **Design targets.** The pad logic is written and simulated but **off** (`PAD_SWITCHES_FITTED` 0) and not ready to turn on; the switch inputs are not on the board, and nothing is tested on hardware. **Pads stay off the ground until the checks below pass.**
 
 - **Regen at pad contact.** That wheel's regen goes to 0 at once, then refills slowly until measured pads + regen = **0.18 g total**, never above the wheel's normal share (0.09 g). Cuts are fast, refills slow. No refill below ~1 mph or without a valid speed. Same rule in fault and kill-switch stops. Why: a fixed 0.065 g cut leaves 0.05 g of regen, so the worst pad case (120 lb rider, 49 lbf, μ 0.7: 0.29 g) would reach ~0.34 g, over the 0.30 g ceiling.
-- **Pad switch = full brake request, not a fault stop.** Throttle 0, brake to the 0.18 g total, **steering stays live**. Two NC switches, one input each, not in the e-stop loop. Brake follows the pedal; throttle stays blocked until the kart is stopped, both switches are closed and the throttle is released.
+- **Pad switch = full brake request, not a fault stop.** Throttle 0, brake to the 0.18 g total, **steering stays live**. One input per pad, each with two NC contacts in series (below), not in the e-stop loop. Brake follows the pedal; throttle stays blocked until the kart is stopped, both switches are closed and the throttle is released.
 - **Switch and sensor failures.** Broken wire or stuck open: brakes to a stop with steering, won't arm. Load cell near zero with a switch open: brakes anyway, then manual reset. Stuck closed can't be seen while driving, so every power-up needs one full stomp at standstill (both switches open and close, load cell reads it) before arming.
-- **Pad force stays at the ~39 lbf spring.** 42 lbf would save ~1 ft from 7.5 mph but puts the worst case at ~0.31 g.
+- **Two NC contacts in series on each pad arm** (approved by Kevin Dec 28). Two separate switches on that pad's one input, so one stuck contact still leaves a working one. Each pad has its own cable. Not drawn or bought yet.
+- **Hard limit: measured drag <= 24 lbf per pad** (approved by Kevin Dec 28). Over: lower the cap spring until it passes.
+- **Pad force stays at the ~39 lbf spring** (approved by Kevin Dec 28). 42 lbf would save ~1 ft from 7.5 mph but puts the worst case at ~0.31 g.
 - **Pins:** no free GPIO. Candidates: GPIO25 (SD_CS) and GPIO13 (LCD backlight); needs a board change.
 
 | Pads alone, total g | μ 0.3 | μ 0.5 | μ 0.7 |
@@ -242,12 +244,25 @@ Decided by Claude, delegated by Kevin, after opinions from Codex and Gemini. **D
 | 120 lb rider, 39 lbf (49 lbf) | 0.10 (0.12) | 0.16 (0.20) | 0.23 (0.29) |
 | 200 lb rider, 39 lbf (49 lbf) | 0.07 (0.09) | 0.12 (0.15) | 0.17 (0.21) |
 
+Stuck-closed switches, peak g with regen (sim estimate Dec 28: 7.5 mph, 120 lb rider, tire μ 0.70, pad contact 0.05-1.6 s after the pedal; ceiling 0.30 g):
+
+| Drag per pad | Both pads' switches work | One pad reads closed | Both pads read closed |
+|---|---|---|---|
+| 34.3 lbf (49 lbf spring, μ 0.7) | 0.28 | 0.32 | 0.38 |
+| 28 lbf | 0.24 | 0.30 | 0.38 |
+| **24 lbf (limit)** | 0.21 | **0.28** | 0.35 |
+
+- With the second contact, one stuck contact stays in the "switches work" column. If the second contact opens 50 ms late: 0.24 g at 24 lbf, 0.30 g at 34.3 lbf.
+- Why not a softer spring: 0.30 g with both stuck needs a ~18 lbf spring, and then the pads alone (no power) stop a 200 lb rider in ~36 ft instead of ~17.5 ft (pad μ 0.5).
+- **Not covered:** the stomp check can't see one stuck contact in a pair, and a cable shorted to ground bypasses both contacts (both cables shorted: 0.35 g at 24 lbf).
+
 Rear tires lock at ~0.21 g at tire μ 0.35 and ~0.24 g at μ 0.42, so grippy pads alone can still lock a light rider's wheels on a dusty floor.
 
 **Before the pads touch the ground:**
 - Measured drag of each pad <= 24 lbf (0.20 g total with a 120 lb rider), dry and dusty, forward and reverse. Over: lower the cap spring.
+- Each of the four contacts tested alone, before every ride day: hold the other contact of the pair closed, press the pedal, the input must still open.
 - Rules above written, simulated (light/heavy rider, one pad, pad μ 0.3-0.7, stuck switch), reviewed, and the switch inputs on the board.
-- Bench: switches trip after the spring step and before contact, steering stays live, each broken wire stops the kart.
+- Bench: switches trip after the spring step and before contact, steering stays live, each broken wire stops the kart. Both contacts of a pair open before contact.
 
 **Open (Kevin, after the VESC bench):** if the ESP32 dies during a stomp nothing cuts regen. The 18 A timeout brake (~0.16 g) plus pads is ~0.32 g or more with a 120 lb rider at pad μ 0.5, until the contactor opens at 3.0 s.
 
