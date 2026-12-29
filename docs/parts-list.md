@@ -16,7 +16,7 @@ Source: the team's ClickUp BOM as of the Rev V blueprint (Nov 30, 2026). **All p
 | Kill-switch remote + buck converter | Base | $10 | $20 |
 | 30 A fuse + holder, disconnect switch, ring terminals | Base | $50 | $55 |
 | EMT bumper | Base | $5 | $10 |
-| Mechanical backup brake (curved 6061 aluminum shoes from offcut $0, 2 independent bike cables + springs, 2 pad-arm contact switches) | Base | $20 | $30 |
+| Mechanical backup brake (curved 6061 aluminum shoes from offcut $0, 2 independent bike cables + springs, 4 pad-arm contact switches: 2 per arm, matched pairs picked from a 10-pack) | Base | $20 | $30 |
 | **Base subtotal** | | **$330** | **$499** |
 | Brake load cell (150 kg) + HX711 | Upgrade | $14 | $14 |
 | Dashboard screen (MSP3525) | Upgrade | $15 | $20 |
