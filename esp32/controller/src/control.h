@@ -18,6 +18,9 @@ struct CtrlIn {
   bool gyroOk = false; float yawRadS = 0;  // + = counter-clockwise from above
   bool modeBtn = false;                    // pressed
   float dirReq = 1.0f;                     // +1 forward / -1 reverse switch
+  // Scrub pads [left, right], read only when CtrlState::padsFitted. Defaults are the safe reading.
+  bool padOpen[2] = {true, true};          // NC pad switch open = pad on, or broken wire
+  bool speedFresh[2] = {false, false};     // new speed reply since the last step (else no regen refill)
 };
 
 // Debounce: output follows the raw condition only after it has held for ms (both set and clear).
@@ -77,6 +80,25 @@ struct CtrlState {
   HoldTimer decelOver, decelSteady;
   // Closed-loop yaw integrator (m/s per side)
   float yawI = 0;
+  // Scrub pads [left, right]
+  bool padsFitted = PAD_SWITCHES_FITTED;  // host tests and sim set it directly
+  bool padOpen[2] = {false, false};       // debounced: opens at once, closes after PAD_RELEASE_MS
+  HoldTimer padClosed[2];
+  bool padStop = false;                   // a switch opened: no throttle until stopped, closed and released
+  bool padLimited[2] = {false, false};    // this wheel's regen was cut
+  float padRegenG[2] = {PAD_WHEEL_SHARE_G, PAD_WHEEL_SHARE_G};  // most regen allowed (g of the whole kart)
+  uint32_t padCutMs = 0;
+  uint8_t padOverReads = 0;
+  uint8_t padFreshRun = 0;                // steps in a row with both replies fresh
+  uint8_t padStale[2] = {0, 0};           // steps since each wheel's last reply
+  bool padForceSeen = false;              // pedal force read while the switches were open
+  float padStartMps = 0;                  // faster wheel when the pad stop began
+  uint32_t padStartMs = 0;
+  bool padRested = false;        // came to rest during this pad stop
+  bool padBackstop = false;               // latched until the stop is over
+  HoldTimer padPairBad, padCellBad;
+  uint8_t stompPhase = 0;                 // 0 = want both closed, 1 = want the stomp, 2 = want the release
+  bool stompOk = false;                   // one full stomp at standstill seen since boot / the last pad fault
 };
 
 struct CtrlOut {
@@ -90,6 +112,7 @@ struct CtrlOut {
   bool yawFault = false, boardFault = false;
   float vMs = 0, kappaReq = 0, kappaLim = 0, yawTarget = 0;
   float aEstG = 0, leadScale = 1.0f, yawCorrMs = 0;
+  bool padStop = false, padBackstop = false, needStomp = false;
   const char *status = "";
 };
 

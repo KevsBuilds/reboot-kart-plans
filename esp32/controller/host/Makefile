@@ -15,13 +15,18 @@ build/test_bench: test_bench.cpp $(CORE) ../src/control.h ../src/limits.h ../src
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) -DBENCH_BUILD=1 -DBENCH_REGEN_OFF=1 -o $@ test_bench.cpp $(CORE)
 
+build/test_pads: test_pads.cpp $(CORE) ../src/control.h ../src/limits.h ../src/params.h
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) -o $@ test_pads.cpp $(CORE)
+
 build/sim: sim.cpp $(CORE) ../src/control.h ../src/limits.h ../src/params.h
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) -o $@ sim.cpp $(CORE)
 
-test: build/test_control build/test_bench flags-test
+test: build/test_control build/test_bench build/test_pads flags-test
 	./build/test_control
 	./build/test_bench
+	./build/test_pads
 
 # The bench regen-off flag must refuse to compile without BENCH_BUILD or inside a ride build.
 flags-test:

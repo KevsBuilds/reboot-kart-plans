@@ -33,6 +33,9 @@
 #include "steering.h"
 #include "lights.h"
 #include "control.h"
+#if PAD_SWITCHES_FITTED
+#error "PAD_SWITCHES_FITTED: no pins for the pad switches yet. Wire CtrlIn::padOpen and speedFresh first."
+#endif
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 

@@ -27,6 +27,11 @@
 #if BENCH_BUILD && defined(REKART_RIDE_BUILD)
 #error "BENCH_BUILD and REKART_RIDE_BUILD are exclusive"
 #endif
+// PAD_SWITCHES_FITTED: 1 only for a board with both scrub pad switches wired to their own inputs.
+// 0 = no pads on the kart; the controller ignores the pad inputs.
+#ifndef PAD_SWITCHES_FITTED
+#define PAD_SWITCHES_FITTED 0
+#endif
 static constexpr float BENCH_SPEED_CAP_MPH = 3.0f;  // walking pace, every mode, bench builds only
 
 // ---- Speed modes (Dec 10: sport 7.5 (was 8); SPEED_CAP_MPH 10 stays as the hard ceiling; gym max 7) ----

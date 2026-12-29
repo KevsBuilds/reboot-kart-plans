@@ -106,7 +106,32 @@ static constexpr uint8_t AS5600_STATUS_BAD_READS = 2;  // MD=0, ML or MH on this
 static constexpr uint32_t LOOP_WDT_TIMEOUT_MS  = 1000; // loop stuck this long -> task watchdog reboot (Dec 7b; was 5 s)
 static constexpr uint32_t GYRO_STILL_MS        = 2000; // wheels at 0 this long before the gyro bias is taken
 
+// ---- Scrub pads: per-wheel regen limit (used only with PAD_SWITCHES_FITTED, params.h) ----
+// The pads add braking the motors don't know about, so a wheel's regen is cut when its pad switch opens
+// and refilled slowly until the measured total (pads + regen) reaches the request.
+static constexpr float PAD_TOTAL_G            = 0.18f;  // measured pads + regen
+static constexpr float PAD_WHEEL_SHARE_G      = 0.09f;  // one wheel's most regen in a pad stop (g of the whole kart)
+static constexpr float PAD_REFILL_MIN_MPH     = 1.0f;   // no refill below this wheel speed
+static constexpr float PAD_REFILL_G_PER_S     = 0.30f;  // PROPOSED: fastest refill per wheel (0 -> share in 0.3 s)
+static constexpr float PAD_REFILL_GAIN_PER_S  = 2.0f;   // PROPOSED: refill slows down close to the total (loop lag ~0.15 s)
+static constexpr uint32_t PAD_SETTLE_MS       = 200;    // PROPOSED: wait after a cut, measured decel lags the pads
+static constexpr float PAD_LAG_S              = 0.10f;  // PROPOSED: speed reply age + board input filter (64 ms)
+static constexpr float PAD_BACKSTOP_G         = 0.24f;  // PROPOSED: measured decel above this = pads on with a closed switch
+static constexpr uint8_t PAD_BACKSTOP_READS   = 2;      // PROPOSED: consecutive fresh 50 ms steps above it
+static constexpr uint8_t PAD_FRESH_READS      = 4;      // PROPOSED: fresh replies in a row before the backstop counts (a late one fakes a speed drop)
+static constexpr float PAD_LOCK_MARGIN_MPS    = 0.30f;  // PROPOSED: one wheel slow in a pad stop = pad lock, not a board fault, while the other
+static constexpr float PAD_LOCK_DECEL_G       = 0.05f;  //           wheel stays under (speed at contact + margin - this decel x time)
+static constexpr uint32_t PAD_RELEASE_MS      = 100;    // PROPOSED: switch closed this long = pad released (opening acts at once)
+static constexpr uint32_t PAD_PAIR_MS         = 200;    // PROPOSED: only one switch open this long = switch or cable fault
+static constexpr uint32_t PAD_CELL_DEAD_MS    = 200;    // PROPOSED: switch open with no pedal force this long = load cell or wire fault
+static constexpr float PAD_STOMP_MIN          = 0.50f;  // PROPOSED: brake input (0..1) that counts as a full stomp; calibrate on the bench
+
 // ---- Compile-time ceilings ----
+static_assert(PAD_TOTAL_G <= BRAKE_CAP_G, "pad stop total above the brake cap");
+static_assert(PAD_WHEEL_SHARE_G > 0.0f && 2.0f * PAD_WHEEL_SHARE_G <= PAD_TOTAL_G, "two wheel shares above the pad stop total");
+static_assert(PAD_BACKSTOP_G > PAD_TOTAL_G && PAD_BACKSTOP_G <= BRAKE_CAP_CEILING_G, "pad backstop must sit between the total and the ceiling");
+static_assert(PAD_REFILL_G_PER_S > 0.0f && PAD_REFILL_G_PER_S <= PAD_WHEEL_SHARE_G / 0.2f, "pad refill must take >= 0.2 s");
+static_assert(PAD_STOMP_MIN > 0.05f && PAD_STOMP_MIN <= 1.0f, "stomp threshold");
 static_assert(BRAKE_CAP_G <= BRAKE_CAP_CEILING_G, "brake cap above ceiling");
 static_assert(BRAKE_PEDAL_MAX_G <= BRAKE_CAP_G && FAULT_DECEL_G <= BRAKE_CAP_G, "decel above brake cap");
 static_assert(LIFT_DECEL_G <= BRAKE_CAP_G && LOWBATT_STOP_DECEL_G <= BRAKE_CAP_G && REBOOT_STOP_DECEL_G <= BRAKE_CAP_G,
@@ -138,3 +163,8 @@ static_assert(VBAT_ARM_MAX_V == 40.8f && VBAT_SPORT_LOCK_V == 42.0f && VBAT_WARN
               VBAT_STOP_V == 34.8f, "locked: battery levels");
 static_assert(VBAT_DEBOUNCE_MS == 1500 && LOOP_WDT_TIMEOUT_MS == 1000 && MANUAL_RESET_HOLD_MS == 3000, "locked: debounce, watchdog, manual reset");
 static_assert(AS5600_AGC_FAULT_MS == 60 && AS5600_STATUS_BAD_READS == 2, "locked: steering sensor faults");
+static_assert(PAD_TOTAL_G == 0.18f && PAD_WHEEL_SHARE_G == 0.09f && PAD_REFILL_MIN_MPH == 1.0f, "locked: pad stop total, share and refill speed");
+static_assert(PAD_REFILL_G_PER_S == 0.30f && PAD_REFILL_GAIN_PER_S == 2.0f && PAD_SETTLE_MS == 200 && PAD_LAG_S == 0.10f, "locked: pad regen refill");
+static_assert(PAD_BACKSTOP_G == 0.24f && PAD_BACKSTOP_READS == 2 && PAD_FRESH_READS == 4, "locked: pad backstop");
+static_assert(PAD_LOCK_MARGIN_MPS == 0.30f && PAD_LOCK_DECEL_G == 0.05f, "locked: pad wheel lock");
+static_assert(PAD_RELEASE_MS == 100 && PAD_PAIR_MS == 200 && PAD_CELL_DEAD_MS == 200 && PAD_STOMP_MIN == 0.50f, "locked: pad switch checks");

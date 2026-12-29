@@ -43,7 +43,10 @@ struct Result {
   double latHeldG, latCmdG;  // steady-turn mode: lateral g held vs commanded (v^2 kappa)
   double yawRatio, gripPeakSteady;  // steady-turn mode: yaw achieved / commanded (last 1 s), peak grip used
   double leadScaleEnd;
-  bool lock, padsCapped;
+  bool lock, backstop;
+  double pushG;    // most forward motor force of one wheel after pad contact (g of the whole kart)
+  double yawDeg;   // heading change over the stop
+  bool yawFault, disabled;
 };
 
 // Per-run options (defaults = firmware behaviour, no pads).
@@ -51,14 +54,24 @@ struct Opts {
   double brakeCapG = 0;      // 0 = firmware BRAKE_CAP_G; otherwise controlSetBrakeCap()
   bool yawClosedLoop = YAW_CLOSED_LOOP;
   double leadScale0 = -1;    // < 0 = boot value (1.0); else a learned trim from an earlier stop
-  double padMu = 0;          // scrub pads at the end of pedal travel (FULL_BRAKE only); 0 = no pads
+  // Scrub pads. Bit 0 = left, bit 1 = right.
+  double padMu = 0;          // 0 = no pad force
+  double padSpringLb = 39;   // normal force per pad (28-49)
+  double padDelayS = 0;      // event -> switches open (pedal reaches the end of its travel)
+  int padMask = 3;           // pads that touch the tire
+  int openMask = 0;          // switches that open
+  bool padLogic = false;     // CtrlState::padsFitted
+  bool padEstop = false;     // old design: switches in series with the e-stop loop
+  bool motorsOff = false;    // pads alone
+  double downhill = 0;       // grade after the event (0.05 = 5 %)
+  bool lateReplies = false;  // after the event, 3 of every 10 speed replies are lost (150 ms gaps)
 };
 static Opts gOpt;
-// Scrub pads: spring-limited to 60 lb normal force per side, engage over 0.1 s once the pedal is at the
-// end of travel, rub on the rear tire tread; the pad force can't exceed that tire's grip (mu N).
-static const double PAD_SPRING_N = 60 * 0.45359237 * 9.80665, PAD_ENGAGE_S = 0.1;
+// The switch opens PAD_LEAD_S before contact, then the force builds over PAD_ENGAGE_S. Not capped at tire
+// grip: strong pads can lock the wheel.
+static const double PAD_LEAD_S = 0.05, PAD_ENGAGE_S = 0.1;
 
-enum Case { FULL_BRAKE, KILL, FAULT_TURN };
+enum Case { FULL_BRAKE, KILL, FAULT_TURN, PEDAL_DEAD, HANDS_ON, TURN_STOMP };  // PEDAL_DEAD: throttle off, load cell reads 0; HANDS_ON: nothing changes but the switches; TURN_STOMP: full pedal, steering held
 
 static bool gTrace = false;
 // balanced: start in a steady turn with the yaw balance already met (rear lateral force, slip angle,
@@ -94,9 +107,14 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
   in.vbat = (float)k.V;
   in.vbatValid = true;
   uint32_t tMs = 0;
-  for (int i = 0; i < 30; i++) {
+  st.padsFitted = gOpt.padLogic;
+  in.speedFresh[0] = in.speedFresh[1] = true;  // every step has a new reply in this sim
+  for (int i = 0; i < (gOpt.padLogic ? 60 : 30); i++) {
     tMs += CMD_PERIOD_MS;
     in.nowMs = tMs;
+    bool stomp = gOpt.padLogic && i >= 10 && i < 20;  // power-up stomp check
+    in.padOpen[0] = in.padOpen[1] = stomp;
+    in.brk = stomp ? 1.0f : 0.0f;
     controlStep(st, in, out);
   }
   if (!st.armed) {
@@ -110,7 +128,7 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
   float upm = unitsPerMps((float)k.V);
   in.thr = (float)(v0 * upm / (capMph / SPEED_CAP_MPH * BUS_MAX_SPEED));
   st.vRef = (float)v0;
-  bool turn = (cs == FAULT_TURN);
+  bool turn = (cs == FAULT_TURN || cs == TURN_STOMP);
   in.steerDeg = turn ? 90.0f : 0.0f;  // full lock requested; the controller clamps to the turn cap
   st.kappa = turn ? kappaLimit((float)v0, 0.0f) : 0.0f;
   double kap = st.kappa;
@@ -166,25 +184,33 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
       headingAtEvent = psi;
       xE = X;
       yE = Y;
-      // Full pedal travel engages the scrub pads AND opens the end-of-travel switch in the e-stop chain
-      // (CLAUDE.md), so a pad stop is a fault stop on the real kart (Dec 8).
-      if (cs == FULL_BRAKE) {
-        in.brk = 1.0f;
-        if (gOpt.padMu > 0) in.estop = true;
-      }
+      if (cs == FULL_BRAKE || cs == TURN_STOMP) in.brk = 1.0f;
       if (cs == KILL) in.estop = true;
       if (cs == FAULT_TURN) in.steerFault = true;
+      if (cs == PEDAL_DEAD) in.thr = 0.0f;
+    }
+    if (eventDone && t >= tEvent + gOpt.padDelayS) {
+      for (int s = 0; s < 2; s++) in.padOpen[s] = (gOpt.openMask >> s) & 1;
+      if (gOpt.padEstop && gOpt.openMask) in.estop = true;
+      if (cs == KILL && gOpt.padMu > 0) in.brk = 1.0f;  // the driver stomps too
     }
     // ---- controller step + left frame every 50 ms; right frame 25 ms later ----
     if (t >= nextStep - 1e-9) {
       nextStep += CMD_PERIOD_S;
       tMs += CMD_PERIOD_MS;
       in.nowMs = tMs;
-      in.kmhL = (float)(BUS_KMH_SIGN_L * kmhL);
-      in.kmhR = (float)(BUS_KMH_SIGN_R * kmhR);
+      const bool late = gOpt.lateReplies && eventDone && (tMs / CMD_PERIOD_MS) % 10 < 3;
+      in.speedFresh[0] = in.speedFresh[1] = !late;
+      if (!late) {
+        in.kmhL = (float)(BUS_KMH_SIGN_L * kmhL);
+        in.kmhR = (float)(BUS_KMH_SIGN_R * kmhR);
+      }
       in.gyroOk = true;
       in.yawRadS = (float)gyro;
       controlStep(st, in, out);
+      if (out.padBackstop) res.backstop = true;
+      if (out.yawFault) res.yawFault = true;
+      if (out.disable) res.disabled = true;
       dCmdL = out.disable ? 0.0 : out.cmdL / 1000.0;
       kmhL = k.rw * wL * 3.6;  // left reply
       pendingR = out.cmdR;
@@ -206,7 +232,7 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
     // ---- tires ----
     double w[2] = {wL, wR}, d[2] = {dL, dR}, ys[2] = {k.T / 2, -k.T / 2};
     double Fx[2], Fy[2], Tm[2];
-    double utilMax = 0;
+    double utilMax = 0, push = 0;
     for (int s = 0; s < 2; s++) {
       double vxw = vx - r * ys[s], vyw = vy - r * k.bcg;
       double den = std::fmax(std::fabs(vxw), 0.5);  // slip-velocity floor (numerics at a near-stop)
@@ -224,13 +250,14 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
       utilMax = std::fmax(utilMax, util);
       double I = (d[s] * k.V - k.Ke * w[s]) / k.R;
       Tm[s] = k.Ke * I;
-      if (gOpt.padMu > 0 && cs == FULL_BRAKE && eventDone) {
-        double pad = gOpt.padMu * PAD_SPRING_N * std::fmin(1.0, (t - tEvent) / PAD_ENGAGE_S);
-        if (pad > k.mu * N[s]) {
-          pad = k.mu * N[s];
-          res.padsCapped = true;
+      const double tPad = t - tEvent - gOpt.padDelayS - PAD_LEAD_S;
+      if (gOpt.motorsOff && eventDone) Tm[s] = 0;
+      if (gOpt.padMu > 0 && eventDone && tPad > 0) {
+        if (!stoppedFlag && vx > 0.5) push = std::fmax(push, Tm[s] / k.rw);
+        if ((gOpt.padMask >> s) & 1) {
+          double pad = gOpt.padMu * gOpt.padSpringLb * LB * G * std::fmin(1.0, tPad / PAD_ENGAGE_S);
+          Tm[s] -= pad * k.rw * std::tanh(w[s] * k.rw / 0.02);  // kinetic friction, smooth through 0
         }
-        Tm[s] -= pad * k.rw * std::tanh(w[s] * k.rw / 0.02);  // kinetic friction, smooth through 0
       }
       // lock detection
       if (eventDone && !stoppedFlag && std::fabs(vxw) > 0.5 && std::fabs(w[s] * k.rw) < 0.1 * std::fabs(vxw)) {
@@ -258,6 +285,7 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
         return res;
       }
     }
+    res.pushG = std::fmax(res.pushG, push / (k.m * G));
     if (eventDone && !stoppedFlag) res.peakUtil = std::fmax(res.peakUtil, utilMax);
     // ---- dynamics ----
     double sumFx = Fx[0] + Fx[1], sumFy = Fy[0] + Fy[1];
@@ -266,7 +294,7 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
     axF += (ax - axF) * dt / 0.020;
     ayF += (ay - ayF) * dt / 0.020;
     double rdot = (-k.bcg * sumFy + k.T / 2 * (Fx[1] - Fx[0])) / k.Iz;
-    vx += (ax + r * vy) * dt;
+    vx += (ax + (eventDone ? gOpt.downhill * G : 0.0) + r * vy) * dt;
     vy += (ay - r * vx) * dt;
     r += rdot * dt;
     wL += (Tm[0] - Fx[0] * k.rw) / k.Jw * dt;
@@ -298,13 +326,115 @@ static Result runCase(double mu, double riderLb, double v0Mph, Case cs, bool bal
   res.dist = (dist - distStart) / FT;
   res.time = stoppedFlag ? tStop : -1;
   res.offsetFt = offsetDir / FT;
+  res.yawDeg = (psi - headingAtEvent) * 180 / 3.14159265;
   return res;
 }
 
+// ---- Scrub pads ----
+struct PadCase {
+  const char *name;
+  Case cs;
+  int padMask, openMask;
+  bool logic, estop, off;
+  double downhill = 0;
+  bool late = false;
+};
+
+static void padTables() {
+  const PadCase cases[] = {
+      {"pads alone, motors off", FULL_BRAKE, 3, 3, false, false, true},
+      {"old design (switches in the e-stop loop)", FULL_BRAKE, 3, 3, false, true, false},
+      {"**both pads**", FULL_BRAKE, 3, 3, true, false, false},
+      {"kill switch, then stomp", KILL, 3, 3, true, false, false},
+      {"load cell dead", PEDAL_DEAD, 3, 3, true, false, false},
+      {"one pad, its switch opens", FULL_BRAKE, 1, 1, true, false, false},
+      {"one switch stuck closed", FULL_BRAKE, 3, 1, true, false, false},
+      {"both switches stuck closed", FULL_BRAKE, 3, 0, true, false, false},
+      {"both stuck closed, no backstop", FULL_BRAKE, 3, 0, false, false, false},
+      {"both pads in a turn, steering held", TURN_STOMP, 3, 3, true, false, false},
+      {"both pads, 5 % downhill", FULL_BRAKE, 3, 3, true, false, false, 0.05},
+      {"both pads, speed replies missing", FULL_BRAKE, 3, 3, true, false, false, 0, true},
+  };
+  std::printf("\nScrub pads from %g mph: pad mu 0.3 / 0.5 / 0.7, 39 and 49 lbf per pad, pads on 0.05 s and 0.6 s after the "
+              "pedal (12 stops per row). Lock = stops with a locked rear wheel. Slide = stops where a rear tire reached its grip limit. Push = most forward motor force on one wheel.\n\n"
+              "| case | tire mu | rider lb | stop ft | peak g | locked | slide | push g | yaw deg | backstop | yaw fault | boards disabled |\n"
+              "|---|---|---|---|---|---|---|---|---|---|---|---|\n", SPORT_MPH);
+  for (const PadCase &c : cases)
+    for (double mu : {0.35, 0.42, 0.70})
+      for (double rider : {120.0, 200.0}) {
+        double dMin = 1e9, dMax = 0, peak = 0, push = 0, yaw = 0;
+        int lock = 0, bs = 0, bf = 0, yf = 0, slide = 0, n = 0;
+        for (double padMu : {0.3, 0.5, 0.7})
+          for (double lbf : {39.0, 49.0})
+            for (double delay : {0.05, 0.6}) {
+              gOpt = Opts();
+              gOpt.padMu = padMu;
+              gOpt.padSpringLb = lbf;
+              gOpt.padDelayS = delay;
+              gOpt.padMask = c.padMask;
+              gOpt.openMask = c.openMask;
+              gOpt.padLogic = c.logic;
+              gOpt.padEstop = c.estop;
+              gOpt.motorsOff = c.off;
+              gOpt.downhill = c.downhill;
+              gOpt.lateReplies = c.late;
+              Result r = runCase(mu, rider, SPORT_MPH, c.cs);
+              if (r.time < 0) r.dist = 999;  // did not stop
+              dMin = std::fmin(dMin, r.dist);
+              dMax = std::fmax(dMax, r.dist);
+              peak = std::fmax(peak, r.peakG);
+              push = std::fmax(push, r.pushG);
+              yaw = std::fmax(yaw, std::fabs(r.yawDeg));
+              lock += r.lock;
+              bs += r.backstop;
+              bf += r.disabled;
+              yf += r.yawFault;
+              slide += r.peakUtil >= 0.999;
+              n++;
+            }
+        std::printf("| %s | %.2f | %.0f | %.1f-%.1f | %.3f | %d/%d | %d | %.3f | %.0f | %d | %d | %d |\n", c.name, mu, rider, dMin,
+                    dMax, peak, lock, n, slide, push, yaw, bs, yf, bf);
+      }
+  std::printf("\nBoth pads, pads on 0.6 s after the pedal, tire mu 0.42 (stop ft / peak g):\n\n"
+              "| rider lb | lbf | pad mu 0.3 | 0.5 | 0.7 |\n|---|---|---|---|---|\n");
+  for (double rider : {120.0, 200.0})
+    for (double lbf : {39.0, 49.0}) {
+      std::printf("| %.0f | %.0f |", rider, lbf);
+      for (double padMu : {0.3, 0.5, 0.7}) {
+        gOpt = Opts();
+        gOpt.padMu = padMu;
+        gOpt.padSpringLb = lbf;
+        gOpt.padDelayS = 0.6;
+        gOpt.openMask = 3;
+        gOpt.padLogic = true;
+        Result r = runCase(0.42, rider, SPORT_MPH, FULL_BRAKE);
+        std::printf(" %.1f / %.3f%s |", r.dist, r.peakG, r.lock ? " LOCK" : "");
+      }
+      std::printf("\n");
+    }
+  std::printf("\nSwitch wire broken while driving, no pad touching (tire mu 0.42):\n\n"
+              "| rider lb | open | stop ft | peak g | yaw deg |\n|---|---|---|---|---|\n");
+  for (double rider : {120.0, 200.0})
+    for (int open : {1, 3}) {
+      gOpt = Opts();
+      gOpt.padLogic = true;
+      gOpt.openMask = open;
+      Result r = runCase(0.42, rider, SPORT_MPH, HANDS_ON);
+      std::printf("| %.0f | %s | %.1f | %.3f | %.0f |\n", rider, open == 3 ? "both" : "left", r.time < 0 ? 999 : r.dist,
+                  r.peakG, r.yawDeg);
+    }
+  gOpt = Opts();
+}
+
 // ./build/sim                       full table
+// ./build/sim pads                  scrub pad tables only
 // ./build/sim point MU CAP RIDER MPH CASE          one stop (CAP 0 = firmware cap)
 // ./build/sim trace RIDER MPH CASE [MU CAP PADMU YAWCL STEADY]   time trace (CASE 0 brake, 1 kill, 2 fault mid-turn)
 int main(int argc, char **argv) {
+  if (argc > 1 && !std::strcmp(argv[1], "pads")) {
+    padTables();
+    return 0;
+  }
   if (argc > 1 && !std::strcmp(argv[1], "point")) {  // point MU CAP RIDER MPH CASE  (CAP 0 = firmware cap)
     double mu = atof(argv[2]);
     gOpt.brakeCapG = atof(argv[3]);
@@ -415,34 +545,26 @@ int main(int argc, char **argv) {
                     c.gripPeakSteady >= 0.999 ? " SLIDE" : "");
       }
 
-  // ---- Grip-test scenario: brake cap from a measured mu, with and without the scrub pads ----
+  // ---- Grip-test scenario: brake cap from a measured mu ----
   std::printf("\nGrip-test scenario: brake cap = 0.85 x %.3f mu / (1 + %.3f mu) (Fusion CG), clamped to the %.2f g ceiling; tire mu = "
-              "that mu; full pedal (pads engage at end of travel, 60 lb/side spring, never above tire grip). First stop "
-              "after boot. Cells: stop ft, peak g. Targets are regen-only (pads never count): 7 mph <= 12 ft, %g mph <= 15 ft "
-              "(10 mph: what-if vs 15 ft); OK / MISS on the no-pads column only.\n\n"
-              "| mu | cap g | rider lb | from mph | no pads | pads mu 0.15 | pads mu 0.5 |\n|---|---|---|---|---|---|---|\n",
+              "that mu; full pedal, no pads. First stop after boot. Targets: 7 mph <= 12 ft, %g mph <= 15 ft (10 mph: what-if vs 15 ft).\n\n"
+              "| mu | cap g | rider lb | from mph | no pads |\n|---|---|---|---|---|\n",
               GEO_REAR, GEO_HL, BRAKE_CAP_CEILING_G, SPORT_MPH);
   for (double mu : {0.35, 0.45, 0.55, 0.65}) {
     double capRaw = 0.85 * GEO_REAR * mu / (1 + GEO_HL * mu), cap = std::fmin(capRaw, (double)BRAKE_CAP_CEILING_G);
     for (double rider : riders)
       for (double v : {7.0, SPORT_MPH, 10.0}) {
-        char cells[3][64];
-        double padMus[3] = {0, 0.15, 0.5};
-        for (int q = 0; q < 3; q++) {
-          gOpt = Opts();
-          gOpt.brakeCapG = cap;
-          gOpt.padMu = padMus[q];
-          Result r = runCase(mu, rider, v, FULL_BRAKE);
-          double target = v == 7.0 ? 12.0 : 15.0;
-          const char *mark = q != 0 ? "" : (r.dist <= target ? "OK" : "MISS");
-          std::snprintf(cells[q], sizeof cells[q], "%.1f ft, %.2f g %s%s%s", r.dist, r.peakG, mark, r.lock ? " LOCK" : "",
-                        r.peakUtil >= 0.999 && !r.lock ? " SLIDE" : "");
-        }
+        gOpt = Opts();
+        gOpt.brakeCapG = cap;
+        Result r = runCase(mu, rider, v, FULL_BRAKE);
         gOpt = Opts();
         char capS[32];
         std::snprintf(capS, sizeof capS, capRaw > cap ? "%.3f (calc %.3f)" : "%.3f", cap, capRaw);
-        std::printf("| %.2f | %s | %.0f | %g | %s | %s | %s |\n", mu, capS, rider, v, cells[0], cells[1], cells[2]);
+        std::printf("| %.2f | %s | %.0f | %g | %.1f ft, %.2f g %s%s%s |\n", mu, capS, rider, v, r.dist, r.peakG,
+                    r.dist <= (v == 7.0 ? 12.0 : 15.0) ? "OK" : "MISS", r.lock ? " LOCK" : "",
+                    r.peakUtil >= 0.999 && !r.lock ? " SLIDE" : "");
       }
   }
+  padTables();
   return 0;
 }

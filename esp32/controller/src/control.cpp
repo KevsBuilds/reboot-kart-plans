@@ -91,6 +91,122 @@ float slewToward(float x, float target, float maxStep) {
 
 float unitsPerMps(float vRamp) { return (float)BUS_MAX_SPEED / (vRamp * MPH_PER_VOLT * MPS_PER_MPH); }
 
+// ---------------- scrub pads ----------------
+
+// Switch debounce, pad stop latch, power-up stomp check and the switch / load cell / backstop faults.
+static void padInputs(CtrlState &st, const CtrlIn &in, bool stopped, bool atRest) {
+  const uint32_t now = in.nowMs;
+  const bool wasOpen = st.padOpen[0] || st.padOpen[1], wasStop = st.padStop;
+  for (int i = 0; i < 2; i++) {
+    bool released = st.padClosed[i].update(!in.padOpen[i], now, PAD_RELEASE_MS);
+    if (in.padOpen[i]) {
+      if (!st.padOpen[i]) {  // contact: this wheel's regen goes to 0 at once
+        st.padLimited[i] = true;
+        st.padRegenG[i] = 0.0f;
+        st.padCutMs = now;
+      }
+      st.padOpen[i] = true;
+    } else if (released) {
+      st.padOpen[i] = false;
+    }
+  }
+  const bool anyOpen = st.padOpen[0] || st.padOpen[1], bothOpen = st.padOpen[0] && st.padOpen[1];
+  if (anyOpen) st.padStop = true;
+  // Opened and closed with no pedal force at all: a loose wire or a dead load cell, however short.
+  if (anyOpen) st.padForceSeen = (wasOpen && st.padForceSeen) || brakeOverridesThrottle(in.brk);
+  else if (wasOpen && !st.padForceSeen) {
+    st.stompOk = false;
+    st.stompPhase = 0;
+  }
+
+  // Pads behind a stuck-closed switch look like strong regen to the decel trim. Every stop starts from at
+  // least the boot value, so what it learned from them never weakens the next one.
+  if (atRest) st.leadScale = fmaxf(st.leadScale, LEAD_SCALE_BOOT);
+
+  // Measured decel far above anything regen is asked for: pads are on and a switch didn't say so. Counts
+  // only after a run of fresh replies (a late one makes the next speed drop look twice as big, and the
+  // filters carry that on).
+  // Not needed with both switches open: both wheels are limited already.
+  for (int i = 0; i < 2; i++) st.padStale[i] = in.speedFresh[i] ? 0 : (uint8_t)(st.padStale[i] < 255 ? st.padStale[i] + 1 : 255);
+  const bool fresh = in.speedFresh[0] && in.speedFresh[1];
+  st.padFreshRun = fresh ? (uint8_t)(st.padFreshRun < 255 ? st.padFreshRun + 1 : 255) : 0;
+  const bool over = !bothOpen && st.vRef != 0.0f && st.padFreshRun >= PAD_FRESH_READS && st.aEst > PAD_BACKSTOP_G * G_MPS2;
+  st.padOverReads = over ? (uint8_t)(st.padOverReads < 255 ? st.padOverReads + 1 : 255) : 0;
+  if (st.padOverReads == PAD_BACKSTOP_READS) {
+    st.padBackstop = st.padStop = true;
+    st.padLimited[0] = st.padLimited[1] = true;
+    st.padRegenG[0] = st.padRegenG[1] = 0.0f;
+    st.padCutMs = now;
+    st.leadScale = fmaxf(st.leadScale, LEAD_SCALE_BOOT);  // the trim may have learned the pads as regen
+    st.stompOk = false;
+    st.stompPhase = 0;
+  }
+  if (st.padPairBad.update(anyOpen && !bothOpen, now, PAD_PAIR_MS)) {
+    st.stompOk = false;
+    st.stompPhase = 0;
+  }
+  if (st.padCellBad.update(anyOpen && !brakeOverridesThrottle(in.brk), now, PAD_CELL_DEAD_MS)) {
+    st.manualReset = true;
+    st.stompOk = false;
+    st.stompPhase = 0;
+  }
+
+  if (st.padStop && !wasStop) {
+    st.padStartMps = fmaxf(fabsf(in.kmhL), fabsf(in.kmhR)) / 3.6f;
+    st.padStartMs = now;
+    st.padRested = false;
+  }
+  if (st.padStop && atRest) st.padRested = true;
+
+  // Stomp check, all at standstill: both closed, then both open with real pedal force, then released.
+  const bool idle = !anyOpen && !brakeOverridesThrottle(in.brk);
+  if (!stopped || !atRest) st.stompPhase = 0;
+  else if (st.stompPhase == 0 && idle) st.stompPhase = 1;
+  else if (st.stompPhase == 1 && bothOpen && in.brk >= PAD_STOMP_MIN) st.stompPhase = 2;
+  else if (st.stompPhase == 2 && idle) st.stompOk = true;
+
+  if (st.padStop && atRest && !anyOpen && in.thr < THR_ARM_MAX) {
+    st.padStop = st.padBackstop = false;
+    for (int i = 0; i < 2; i++) {
+      st.padLimited[i] = false;
+      st.padRegenG[i] = PAD_WHEEL_SHARE_G;
+    }
+  }
+}
+
+// A pad can lock its wheel: that looks like a board fault, but Disable would add the boards' own brake to
+// the pads. It counts as a lock only for a wheel whose switch is open now, not rolling backward, and only while
+// the other wheel slows down the way a braking kart does (a board driving its wheel does not).
+// Returns 0 = left, 1 = right, -1 = none.
+static int padLockedWheel(const CtrlState &st, float vL, float vR, uint32_t now) {
+  if (!st.padsFitted || !st.padStop) return -1;
+  const float travel = st.vRef != 0.0f ? signf(st.vRef) : st.dirSign;
+  const float v[2] = {travel * vL, travel * vR};
+  const int slow = v[0] < v[1] ? 0 : 1;
+  const float maxMps = st.padStartMps + PAD_LOCK_MARGIN_MPS - PAD_LOCK_DECEL_G * G_MPS2 * (float)(now - st.padStartMs) / 1000.0f;
+  return (st.padOpen[slow] && v[slow] > -0.1f && v[1 - slow] < maxMps) ? slow : -1;
+}
+
+// Regen allowed on each limited wheel: any excess over targetG comes off at once, room is refilled slowly.
+// The wheel whose switch never opened keeps its share: with one pad on, its braking is what stops the kart
+// from spinning. With both switches closed again no pad is on, so the share comes back at any speed.
+// A locked wheel gets none; the other wheel still refills, or the kart pivots around the locked one.
+static void padRefill(CtrlState &st, const CtrlIn &in, const float vAlong[2], float targetG, int locked) {
+  const int n = (int)st.padLimited[0] + (int)st.padLimited[1];
+  if (n == 0) return;
+  const float roomG = targetG - st.aEst / G_MPS2;
+  const float vMin = PAD_REFILL_MIN_MPH * MPS_PER_MPH;
+  const bool ready = in.speedFresh[0] && in.speedFresh[1] && in.nowMs - st.padCutMs > PAD_SETTLE_MS;
+  const bool noPads = !st.padOpen[0] && !st.padOpen[1] && !st.padBackstop;
+  for (int i = 0; i < 2; i++) {
+    if (!st.padLimited[i]) continue;
+    float stepG = 0.0f;
+    if (roomG < 0.0f) stepG = roomG / n;
+    else if (ready && (vAlong[i] > vMin || noPads)) stepG = fminf(PAD_REFILL_G_PER_S, PAD_REFILL_GAIN_PER_S * roomG / n) * CMD_PERIOD_S;
+    st.padRegenG[i] = i == locked ? 0.0f : clampf(st.padRegenG[i] + stepG, 0.0f, PAD_WHEEL_SHARE_G);
+  }
+}
+
 // ---------------- controller ----------------
 
 void controlInit(CtrlState &st, bool watchdogReset) {
@@ -197,6 +313,11 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
     mismatch = fabsf(measDiff - expDiff) > fmaxf(WHEEL_MISMATCH_MPS, WHEEL_MISMATCH_FRAC * vMs);
   }
   bool mismatchFault = st.wheelBad.update(mismatch, now, WHEEL_MISMATCH_MS);
+  const int padLocked = mismatch ? padLockedWheel(st, vLs, vRs, now) : -1;
+  if (padLocked >= 0) {
+    if (mismatchFault) st.manualReset = true;
+    mismatchFault = false;
+  }
   if ((boardMissing || mismatchFault) && !st.boardsDisabled) {
     st.boardsDisabled = true;
     st.manualReset = true;
@@ -207,6 +328,13 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   // Stopped with the profile at 0: a fault stop is over; the yaw fault (needs > 1 m/s) can be re-armed.
   const bool atRest = stopped && st.vRef == 0.0f;
   if (atRest) st.yawFaultLatched = false;
+  if (st.padsFitted) padInputs(st, in, stopped, atRest);
+  const bool padFullBrake = st.padsFitted && (st.padOpen[0] || st.padOpen[1]);
+  const bool padBlock = st.padsFitted && (st.padStop || !st.stompOk);
+  const float brk = padFullBrake ? 1.0f : in.brk;  // an open pad switch is a full brake request
+  out.padStop = st.padsFitted && st.padStop;
+  out.padBackstop = st.padsFitted && st.padBackstop;
+  out.needStomp = st.padsFitted && !st.stompOk;
 
   // ---- Gyro yaw-rate check: measured vs commanded (v x kappa from the last cycle) ----
   float vSigned = (st.vRef < 0.0f) ? -vMs : vMs;
@@ -219,12 +347,13 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   // ---- Faults and arming ----
   out.hardFault = in.thrFault || in.brkFault || in.estop || in.steerFault || st.yawFaultLatched;
   st.faultStop = out.hardFault || (st.faultStop && !atRest);  // latched until stopped
-  if (out.hardFault || out.battStop || st.boardsDisabled || st.manualReset || st.rebootStop) st.armed = false;
+  if (out.hardFault || out.battStop || st.boardsDisabled || st.manualReset || st.rebootStop || padBlock)
+    st.armed = false;
   if (st.rebootStop && atRest && in.thr < THR_ARM_MAX && !st.manualReset) st.rebootStop = false;
   // Resting voltage: averaged only while everything else is ready to arm, so every arm (boot or
   // re-arm) is checked against a fresh 1 s average taken with the wheels stopped.
   bool readyButVolts = !st.armed && !out.hardFault && !out.battStop && !st.boardsDisabled && !st.manualReset &&
-                       !st.rebootStop && in.thr < THR_ARM_MAX && atRest;
+                       !st.rebootStop && !padBlock && in.thr < THR_ARM_MAX && atRest;
   st.rest.update(readyButVolts && in.vbatValid, in.vbat, now);
   out.restValid = st.rest.valid;
   out.packTooFull = st.rest.valid && st.rest.avg > VBAT_ARM_MAX_V;
@@ -246,10 +375,10 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   }
 
   // ---- Speed target (brake override lives in throttleTargetMps) ----
-  out.pedal = brakeOverridesThrottle(in.brk);
+  out.pedal = brakeOverridesThrottle(brk);
   float capMph = st.modeCapMph[st.mode];
   float dirOk = (st.dirSign == in.dirReq) ? 1.0f : 0.0f;
-  float vTgt = dirOk * throttleTargetMps(st.armed, in.thr, in.brk, capMph, st.dirSign, upm);
+  float vTgt = dirOk * throttleTargetMps(st.armed, in.thr, brk, capMph, st.dirSign, upm);
   // Overspeed governor: measured wheel speed above the mode cap lowers the target by the excess.
   float capMs = capMph * MPS_PER_MPH;
   float wheelMax = fmaxf(fabsf(in.kmhL), fabsf(in.kmhR)) / 3.6f;
@@ -261,7 +390,7 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   // Deceleration in use if the profile has to come down (g)
   const float capG = st.brakeCapG;  // = BRAKE_CAP_G in the firmware; pedal max and fault decel scale with it
   const float pedalMaxG = BRAKE_PEDAL_MAX_G / BRAKE_CAP_G * capG, faultG = FAULT_DECEL_G / BRAKE_CAP_G * capG;
-  float decelG = out.pedal ? BRAKE_PEDAL_MIN_G + clampf(in.brk, 0.0f, 1.0f) * fmaxf(0.0f, pedalMaxG - BRAKE_PEDAL_MIN_G)
+  float decelG = out.pedal ? BRAKE_PEDAL_MIN_G + clampf(brk, 0.0f, 1.0f) * fmaxf(0.0f, pedalMaxG - BRAKE_PEDAL_MIN_G)
                            : LIFT_DECEL_G;
   if (out.battStop) decelG = fmaxf(decelG, LOWBATT_STOP_DECEL_G);
   if (st.rebootStop) decelG = fmaxf(decelG, REBOOT_STOP_DECEL_G);
@@ -304,8 +433,8 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
   // Decel trim: real decel > 5 % over the requested decel for > 100 ms -> shrink the lead; creep back when under.
   // Not in fault stops (Dec 8): full pedal travel opens the e-stop chain and engages the scrub pads, so the
   // extra decel there is the pads; trimming on it would cut regen during the stop and carry a too-small
-  // lead into later regen-only stops.
-  if (braking && bothLinks && !st.faultStop) {
+  // lead into later regen-only stops. Same in a pad stop.
+  if (braking && bothLinks && !st.faultStop && !out.padStop) {
     bool over = st.aEst > decelG * G_MPS2 * (1.0f + DECEL_TRIM_OVER_FRAC);
     if (st.decelOver.update(over, now, DECEL_TRIM_OVER_MS)) {
       st.leadScale = fmaxf(DECEL_TRIM_MIN, st.leadScale - DECEL_TRIM_DOWN_PER_S * dt);
@@ -440,6 +569,31 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
     rf = travel * fminf(fabsf(vRs) * upm, capU);
   }
 #endif
+  // Pad stop: each wheel's command is held within its allowed regen of its own speed, and never above that
+  // speed (a locked wheel is not driven). The reply is old by the time the board
+  // acts, so the speed is taken PAD_LAG_S ahead: without that, "zero regen" pushes the kart against the pads.
+  // Not while the measured decel is over the total: that may be a wheel starting to lock, and predicting
+  // from it would add regen to it. With replies missing, the speed is assumed to fall at PAD_TOTAL_G: if the
+  // kart slows less than that the difference is regen, so the sum stays near the total and never pushes.
+  if (out.padStop) {
+    const float travel = st.vRef != 0.0f ? signf(st.vRef) : st.dirSign;
+    const float vAlong[2] = {travel * vLs, travel * vRs};
+    padRefill(st, in, vAlong, fminf(PAD_TOTAL_G, decelG), padLocked);
+    const float aLag = (st.aEst > 0.0f && st.aEst <= PAD_TOTAL_G * G_MPS2) ? st.aEst : 0.0f;
+    float *cmd[2] = {&lf, &rf};
+    for (int i = 0; i < 2; i++) {
+      // BRAKE_LEAD_PER_G is for both wheels together; one wheel gives half the g
+      float lead = 2.0f * st.padRegenG[i] * BRAKE_LEAD_PER_G * st.leadScale * VBAT_DEFAULT_V / vRamp;
+      const uint8_t late = st.padStale[i];
+      float vNow = vAlong[i] - (late ? PAD_TOTAL_G * G_MPS2 * (PAD_LAG_S + late * CMD_PERIOD_S) : aLag * PAD_LAG_S);
+      float least = fminf(vNow * upm, (float)BUS_MAX_SPEED) - lead;
+      if (!bothLinks) continue;
+      // Parked with a switch open: a slow creep gets the normal command 0, so the motors hold it back.
+      if (st.padRested && vAlong[i] < PAD_REFILL_MIN_MPH * MPS_PER_MPH) continue;
+      if (least > 0.0f) *cmd[i] = travel * fmaxf(travel * *cmd[i], least);
+      *cmd[i] = travel * fminf(travel * *cmd[i], fmaxf(0.0f, vAlong[i] * upm));
+    }
+  }
   out.cmdL = (int16_t)lroundf(clampf(lf, -(float)BUS_MAX_SPEED, (float)BUS_MAX_SPEED));
   out.cmdR = (int16_t)lroundf(clampf(rf, -(float)BUS_MAX_SPEED, (float)BUS_MAX_SPEED));
   st.prevCmdL = out.cmdL;
@@ -447,9 +601,12 @@ void controlStep(CtrlState &st, const CtrlIn &in, CtrlOut &out) {
 
   if (st.manualReset) out.status = "RESET: hold mode 3 s";
   else if (st.rebootStop) out.status = "REBOOT STOP";
+  else if (out.padBackstop) out.status = "PADS ON, SWITCH CLOSED";
   else if (st.armed) out.status = "ARMED";
   else if (out.packTooFull) out.status = "PACK TOO FULL";
   else if (st.faultStop || out.hardFault) out.status = "FAULT";
+  else if (out.padStop) out.status = "PAD STOP";
+  else if (out.needStomp) out.status = "STOMP BRAKE TO ARM";
   else if (!st.rest.valid) out.status = "SAFE (vbat)";
   else out.status = "SAFE";
 }
