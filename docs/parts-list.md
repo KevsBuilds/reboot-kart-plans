@@ -1,6 +1,6 @@
 # Parts list and estimated prices
 
-Source: the team's ClickUp BOM as of the Rev V blueprint (Nov 30, 2026). **All prices are estimates until measured and ordered.** Every part is priced as if you buy it, even ones our team already owns. Tiers are explained in [tiers.md](tiers.md).
+Source: the team's ClickUp BOM as of the Rev V blueprint (Nov 30, 2026), with the controllers, pack power path and backup brake re-priced Dec 29, 2026. **All prices are estimates until measured and ordered**, before tax and shipping. Parts our team already owns are still priced; shop metal is the exception (see the backup brake and gusset lines). Tiers are explained in [tiers.md](tiers.md).
 
 | Item | Tier | Low | High |
 |---|---|---:|---:|
@@ -14,15 +14,21 @@ Source: the team's ClickUp BOM as of the Rev V blueprint (Nov 30, 2026). **All p
 | Steering rod + bearings, AS5600, wheel buttons and inserts, fwd/rev switch | Base | $23 | $38 |
 | KY-035 (49E Hall) foot throttle + Hall foot brake pedal (no grip controls) | Base | $12 | $16 |
 | Kill-switch remote + buck converter | Base | $10 | $20 |
-| 30 A fuse + holder, disconnect switch, ring terminals | Base | $50 | $55 |
+| Motor controllers: 2x Flipsky 75100 VESC | Base | $130 | $168 |
+| Main fuse at the battery stud (Blue Sea MRBF block + 30 A fuse), disconnect switch, ring terminals | Base | $77 | $110 |
+| Contactor, 36-48 V continuous-duty coil (Albright SW80 type) | Base | $58 | $76 |
+| Pre-charge resistor, 50 ohm 25 W | Base | $3 | $10 |
+| Anderson SB50 connector pair, 10 AWG contacts | Base | $7 | $14 |
+| Kart-side kill board: XIAO, 74LVC1G125 buffer, 5KP51A TVS (guess, not looked up) | Base | $10 | $20 |
+| INA228 current sensor ($15 to $20) + 50 A / 75 mV shunt (about $10, guess) | Base | $25 | $30 |
 | EMT bumper | Base | $5 | $10 |
-| Mechanical backup brake (curved 6061 aluminum shoes from offcut $0, 2 independent bike cables + springs, 4 pad-arm contact switches: 2 per arm, matched pairs picked from a 10-pack) | Base | $20 | $30 |
-| **Base subtotal** | | **$330** | **$499** |
+| Mechanical backup brake: pedal, springs, 2 independent cables, scrub pads, 4 pad-arm contact switches (2 per arm, matched pairs picked from a 10-pack). Load cell not included. Low = school gives aluminum, steel offcuts and common bolts; high = school gives aluminum only | Base | $136 | $196 |
+| **Base subtotal** | | **$706** | **$1,038** |
 | Brake load cell (150 kg) + HX711 | Upgrade | $14 | $14 |
 | Dashboard screen (MSP3525) | Upgrade | $15 | $20 |
 | PETG and side pod plastic (build the side pods last) | Upgrade | $35 | $50 |
 | **Upgrade subtotal** | | **$64** | **$84** |
-| **Total (base + upgrade)** | | **$394** | **$583** |
+| **Total (base + upgrade)** | | **$770** | **$1,122** |
 
 The BOM lists some of these as single lines. We split them between tiers by estimate: throttle/brake vs load cell, screen/sensor vs kill switch/buck (the sensor is now dropped, see below), and EMT bumper vs PETG/side pods.
 
@@ -39,12 +45,18 @@ The TF-Luna distance sensor (auto braking, about $25) is not in the first build.
 | Item | Estimate |
 |---|---|
 | PCB shipping | not yet priced |
-| Primary motor controllers: 2x Flipsky 75100 VESC ($65 each, replaces Gen2.x boards) | $130 |
+| Shipping and tax (backup brake parts alone: about $30 to $45 shipping) | not yet priced |
+| Custom step springs and step parts for the backup brake | not yet priced |
+| Backup brake aluminum, if you have to buy it | several hundred dollars as small cut pieces; use offcuts |
 | Optional: LED strip set | $15 to $20 |
 
 ## Does it come in under $400?
-The base build is **$330 to $499**, so it is under $400 only at the low end. To get the high end down:
+**No.** The base build is now **$706 to $1,038**. The older $330 to $499 left out the VESC controllers and most of the pack power path, and priced the backup brake at only $20 to $30. Those lines alone (controllers, power path, backup brake) come to $446 to $624.
+
+To stay near the low end:
 1. Get gusset and tray plate from shop offcuts (saves up to $40).
-2. Print the steering wheel.
-3. No fallback controllers.
-4. Re-price the tube (the biggest line) and the casters before ordering.
+2. Get the backup brake's steel and common bolts from the school shop too (saves about $60).
+3. Compare sellers for the VESCs, contactor, fuse block and disconnect (up to about $90 between the lowest and highest prices we found).
+4. Re-price the tube and the casters before ordering.
+
+Don't save money by leaving out the main fuse, disconnect, contactor, pre-charge, kill board or backup brake.
